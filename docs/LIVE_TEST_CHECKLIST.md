@@ -1,0 +1,56 @@
+# Live test checklist
+
+Everything here needs a person with Helix access. None of it has been
+run against the new application code. Passing mocks and fake-client
+runs do not show that any of these work in production.
+
+Run with `HELIX_ENABLED=true`, a clearly labelled test user, and small
+plans. Record every CRQ and TAS created.
+
+## Before the first live run
+
+- [ ] Supply the real normalized workbook, set `MATRIX_PATH`, and compare
+      its headers with `docs/MATRIX_SCHEMA.md`. Add aliases if needed.
+- [ ] Dry-run onboard and offboard for a test user with
+      `python -m app.cli.plan ...`. Resolve every error in the workbook,
+      not in code. Expect Review items to block their resources.
+- [ ] Confirm the dry-run task count and order match what MiSOC expects
+      for each lifecycle.
+
+## Unproven behaviour to validate
+
+1. **The proven CRQ path, now driven by the executor.** One onboard
+   request with a single queue task routed to MCS Security Operations.
+   Check Change Manager (nevait), Change Coordinator (belongan), ASGRPID
+   SGP000000012217, Draft status, and that the TAS RootRequestID and
+   RootRequestInstanceID match the CRQ.
+   `scripts/diagnostics/validate_crq_routing.py` and
+   `validate_single_task.py` remain available for comparison.
+2. **Queue tasks routed to groups other than MCS Security Operations.**
+   Only MCS Security Operations has been proven. For each distinct
+   company / organization / group in the matrix, confirm Helix accepts
+   it and resolves an Assignee Group ID.
+3. **Person-assigned tasks.** The TMS:Task individual-assignee field
+   names are not known. Identify them (read-only inspection of TMS:Task
+   first), set `TMS_ASSIGNEE_NAME_FIELD` and `TMS_ASSIGNEE_LOGIN_FIELD`,
+   then create one person-assigned task and confirm the assignee
+   resolves. Until then the planner blocks every person-assigned row.
+4. **Multi-task CRQ.** One controlled onboarding request with the full
+   task set. Check every TAS in Smart IT: order, sequence, notes,
+   assignment, Staged status.
+5. **Offboarding.** One controlled offboarding request, same checks.
+6. **Task ID extraction.** Confirm the TMS:Task record read back through
+   the Location header contains `Task ID`. The executor treats a
+   missing Task ID as a failure and stops.
+7. **Partial failure against live AR errors.** Trigger a real task
+   rejection (for example an invalid group in a throwaway copy of the
+   matrix). Confirm the result page lists the CRQ and the TAS IDs
+   created, marks the failed task, and marks later tasks not attempted.
+8. **Timing.** Confirm the default CRQ read-back retry (6 attempts,
+   2 seconds apart) is long enough for InstanceId to appear under normal
+   load.
+9. **Field lengths.** Description is limited to 100 characters. Confirm
+   the longest real TaskName and Notes from the matrix are accepted.
+10. **Deployment.** Gunicorn behind the internal DNS name,
+    `APP_ENV=production`, a real `SECRET_KEY`, `HELIX_VERIFY_SSL=true`,
+    and the execution-record directory on persistent storage.

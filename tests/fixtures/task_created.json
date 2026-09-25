@@ -1,0 +1,22 @@
+{
+  "_comment": "TMS:Task record returned for TAS000008805165 during production validation. Helix normalized RootRequestMode '0' to 'Real' and Sequence '1' to 1. Test fixture only.",
+  "values": {
+    "Task ID": "TAS000008805165",
+    "TaskName": "TEST - DO NOT IMPLEMENT - MiSOC Provisioning TAS Validation",
+    "Summary": "TEST - DO NOT IMPLEMENT - MiSOC Provisioning TAS Validation",
+    "TaskType": "Manual",
+    "Status": "Staged",
+    "Sequence": 1,
+    "RootRequestID": "CRQ000001220383",
+    "RootRequestName": "CRQ000001220383",
+    "RootRequestInstanceID": "AGGGGMP0CNHMJATLXQXRTLXQXRDV2F",
+    "RootRequestFormName": "CHG:Infrastructure Change",
+    "RootRequestMode": "Real",
+    "Support Company": "Dept of Technology Management and Budget",
+    "Assignee Organization": "CIP",
+    "Assignee Group": "MCS Security Operations",
+    "Assignee Group ID": "SGP000000012217",
+    "Submitter": "ircma",
+    "Location Company": "Dept of Technology Management and Budget"
+  }
+}

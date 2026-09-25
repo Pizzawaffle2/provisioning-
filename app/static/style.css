@@ -1,0 +1,38 @@
+:root {
+  --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6576;
+  --border: #d7dbe3; --accent: #1f4e8c; --pass: #1c7c3a; --fail: #b3261e;
+  --warn: #8a5a00;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+.topbar { display: flex; gap: 1.5rem; align-items: center; padding: .75rem 1.25rem; background: var(--accent); color: #fff; }
+.topbar a { color: #fff; text-decoration: none; }
+.brand { font-weight: 600; }
+.mode { margin-left: auto; font-size: .8rem; font-weight: 700; padding: .2rem .6rem; border-radius: 4px; }
+.mode-fake { background: #e3ecf8; color: var(--accent); }
+.mode-live { background: var(--fail); color: #fff; }
+main { max-width: 1200px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 1rem 1.25rem; margin: 1rem 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .75rem; }
+label { display: block; margin: .4rem 0; }
+input[type=text], input:not([type]), input[type=email], input[type=password], textarea { width: 100%; padding: .4rem; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+fieldset { border: 1px solid var(--border); border-radius: 4px; margin: .75rem 0; }
+.resources { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .2rem .75rem; }
+button, .button { background: var(--accent); color: #fff; border: 0; padding: .5rem 1.1rem; border-radius: 4px; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+button.secondary { background: #6b7280; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .5rem; border-bottom: 1px solid var(--border); }
+pre { white-space: pre-wrap; margin: 0; font-size: .85rem; }
+code { font-size: .85em; background: #eef1f5; padding: 0 .25rem; border-radius: 3px; }
+.pairs { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+.pairs dt { color: var(--muted); }
+.pairs dd { margin: 0; }
+.hint { color: var(--muted); font-size: .85rem; }
+.pass { color: var(--pass); }
+.fail, .error { color: var(--fail); }
+.warning { color: var(--warn); }
+.notice { background: #e3ecf8; border-left: 4px solid var(--accent); padding: .5rem .75rem; }
+.error-list li { color: var(--fail); }
+tr.has-issue, tr.status-failed { background: #fdecea; }
+tr.status-not_attempted { color: var(--muted); }
+.confirm { border-color: var(--fail); }

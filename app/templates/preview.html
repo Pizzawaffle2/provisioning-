@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Preview - MiSOC Provisioning{% endblock %}
+{% block content %}
+<h1>Dry-run preview</h1>
+
+<section class="card">
+  <h2>Request</h2>
+  <dl class="pairs">
+    <dt>User</dt><dd>{{ plan.request.full_name }}</dd>
+    <dt>Username</dt><dd>{{ plan.request.username }}</dd>
+    <dt>Email</dt><dd>{{ plan.request.email }}</dd>
+    <dt>Manager</dt><dd>{{ plan.request.manager_name }}</dd>
+    <dt>Lifecycle</dt><dd>{{ plan.lifecycle.value if plan.lifecycle else plan.request.request_type }}</dd>
+    {% if plan.request.requested_tools %}<dt>Requested</dt><dd>{{ plan.request.requested_tools|join(', ') }}</dd>{% endif %}
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Change Request</h2>
+  <dl class="pairs">
+    <dt>Description</dt><dd>{{ plan.change_description }} <span class="hint">({{ plan.change_description|length }}/100)</span></dd>
+    <dt>Change Manager</dt><dd>{{ plan.change_manager }}</dd>
+    <dt>Change Coordinator</dt><dd>{{ plan.change_coordinator }}</dd>
+    <dt>Support Group</dt><dd>{{ plan.change_support_group }}</dd>
+    <dt>Status</dt><dd>Draft</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Tasks ({{ plan.task_count }})</h2>
+  <p class="hint">Queue: {{ plan.queue_assignee_count }} &middot; Person: {{ plan.named_assignee_count }}</p>
+  <table class="tasks">
+    <thead><tr><th>#</th><th>Resource</th><th>Task</th><th>Assignment</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for t in plan.tasks %}
+      <tr class="{% if t.issues %}has-issue{% endif %}">
+        <td>{{ '%03d' % t.sequence }}</td>
+        <td>{{ t.definition.display_name }}<br><code>{{ t.resource_key }}</code>
+          {% if t.definition.tool_owner %}<br><span class="hint">Owner: {{ t.definition.tool_owner }}</span>{% endif %}</td>
+        <td>{{ t.task_name }}<br><span class="hint">{{ t.definition.source_location }}</span></td>
+        <td><strong>{{ t.assignment_label }}</strong>{% if t.assignment %}<br>{{ t.assignment.describe() }}{% endif %}</td>
+        <td><pre>{{ t.notes }}</pre>
+          {% for issue in t.issues %}<div class="error">{{ issue }}</div>{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if plan.warnings %}
+<section class="card">
+  <h2>Warnings</h2>
+  <ul>{% for w in plan.warnings %}<li class="warning">{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Validation: {% if plan.is_valid %}<span class="pass">PASS</span>{% else %}<span class="fail">FAIL</span>{% endif %}</h2>
+  {% if plan.errors %}
+    <ul class="error-list">{% for e in plan.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    <p>Execution is disabled until every error is resolved in the request or the matrix.</p>
+  {% endif %}
+</section>
+
+{% macro hidden_request() %}
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% for name in ['lifecycle', 'first_name', 'last_name', 'username', 'email', 'manager_name', 'notes'] %}
+    <input type="hidden" name="{{ name }}" value="{{ form.get(name, '') }}">
+  {% endfor %}
+  {% for tool in form.getlist('tools') %}<input type="hidden" name="tools" value="{{ tool }}">{% endfor %}
+{% endmacro %}
+
+{% if plan.is_valid %}
+<form method="post" action="{{ url_for('execute') }}" class="card confirm">
+  {{ hidden_request() }}
+  <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+  <input type="hidden" name="submission_token" value="{{ submission_token }}">
+  <h2>Confirm</h2>
+  {% if helix_enabled %}
+    <p class="error">This will create 1 real CRQ and {{ plan.task_count }} real TAS tasks in production Helix.</p>
+    {% if needs_password %}
+      <label>Helix password for the API account <input type="password" name="helix_password" autocomplete="off" required></label>
+    {% endif %}
+    <label>Type <code>{{ confirmation_phrase }}</code> to continue <input name="confirmation" autocomplete="off" required></label>
+  {% else %}
+    <label><input type="checkbox" name="confirm" value="yes" required> Run this plan against the offline fake Helix client</label>
+  {% endif %}
+  <button type="submit" onclick="this.disabled=true;this.form.submit();">Execute</button>
+</form>
+{% endif %}
+
+<form method="get" action="{{ url_for('provision') }}"><button type="submit" class="secondary">Back to form</button></form>
+{% endblock %}
