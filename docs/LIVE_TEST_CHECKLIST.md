@@ -51,6 +51,10 @@ plans. Record every CRQ and TAS created.
    load.
 9. **Field lengths.** Description is limited to 100 characters. Confirm
    the longest real TaskName and Notes from the matrix are accepted.
-10. **Deployment.** Gunicorn behind the internal DNS name,
+10. **Operator identity.** Put the app behind the internal SSO /
+    reverse proxy, confirm it sets `REMOTE_USER` or the configured
+    header, confirm it strips any client-supplied copy of that header,
+    and set `AUTHORIZED_OPERATORS`. Confirm an unlisted user is refused.
+11. **Deployment.** Gunicorn behind the internal DNS name,
     `APP_ENV=production`, a real `SECRET_KEY`, `HELIX_VERIFY_SSL=true`,
     and the execution-record directory on persistent storage.

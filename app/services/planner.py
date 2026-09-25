@@ -377,13 +377,27 @@ class ProvisioningPlanner:
         }
 
         try:
-            names = [
-                name
-                for _, name, _, _ in string.Formatter().parse(template)
+            fields = [
+                (name, spec, conversion)
+                for _, name, spec, conversion in string.Formatter().parse(
+                    template
+                )
                 if name is not None
             ]
         except ValueError as exc:
             issues.append(f"task text has malformed placeholders ({exc})")
+            return template
+
+        names = [name for name, _, _ in fields]
+        decorated = sorted({
+            name for name, spec, conversion in fields if spec or conversion
+        })
+        if decorated:
+            issues.append(
+                "task text placeholders must be plain names; remove the "
+                "format specification or conversion from "
+                + ", ".join("{" + n + "...}" for n in decorated)
+            )
             return template
 
         unknown = sorted({n for n in names if n not in values})
@@ -396,7 +410,11 @@ class ProvisioningPlanner:
             )
             return template
 
-        return template.format(**values)
+        try:
+            return template.format(**values)
+        except (ValueError, KeyError, IndexError, AttributeError) as exc:
+            issues.append(f"task text could not be rendered ({exc})")
+            return template
 
     @staticmethod
     def _compose_notes(

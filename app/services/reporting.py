@@ -74,6 +74,7 @@ def format_plan(plan: ProvisioningPlan) -> str:
 
 def format_execution(result: ProvisioningExecutionResult) -> str:
     headline = {
+        ExecutionStatus.IN_PROGRESS: "Provisioning did not finish",
         ExecutionStatus.SUCCEEDED: "Provisioning successful",
         ExecutionStatus.PARTIAL: "Provisioning PARTIALLY completed",
         ExecutionStatus.CRQ_FAILED: "Provisioning FAILED",
@@ -89,6 +90,8 @@ def format_execution(result: ProvisioningExecutionResult) -> str:
     ]
     if result.crq_error:
         lines.extend(["", f"CRQ error: {result.crq_error}"])
+    if result.execution_error:
+        lines.extend(["", f"Error: {result.execution_error}"])
 
     lines.append("")
     for task in result.tasks:

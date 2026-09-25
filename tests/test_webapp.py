@@ -165,8 +165,12 @@ def test_partial_failure_result_page(tmp_path):
 
 
 def test_live_mode_requires_phrase_and_passes_password(tmp_path):
-    app, fake, factory_calls = make_app(tmp_path, helix_enabled=True)
+    app, fake, factory_calls = make_app(
+        tmp_path, helix_enabled=True,
+        authorized_operators=frozenset({"analyst1"}),
+    )
     client = app.test_client()
+    client.environ_base["HTTP_X_REMOTE_USER"] = "Analyst1"
     page = preview(client).get_data(as_text=True)
     assert "LIVE HELIX" in page
     assert 'name="helix_password"' in page
@@ -181,6 +185,79 @@ def test_live_mode_requires_phrase_and_passes_password(tmp_path):
     assert client.post("/execute", data=fields).status_code == 302
     assert factory_calls == ["pw"]
     assert len(fake.changes) == 1
+    record = client.get(
+        client.post("/execute", data=fields).headers["Location"]
+    ).get_data(as_text=True)
+    assert "Operator</dt><dd>Analyst1" in record
+
+
+@pytest.mark.parametrize(
+    "operators, identity, expected",
+    [
+        (frozenset(), "analyst1", "no AUTHORIZED_OPERATORS"),
+        (frozenset({"analyst1"}), None, "identified operator"),
+        (frozenset({"analyst1"}), "intruder", "not authorized"),
+    ],
+)
+def test_live_execution_requires_authorized_operator(
+    tmp_path, operators, identity, expected
+):
+    app, fake, factory_calls = make_app(
+        tmp_path, helix_enabled=True, helix_password="env-pw",
+        authorized_operators=operators,
+    )
+    client = app.test_client()
+    if identity:
+        client.environ_base["HTTP_X_REMOTE_USER"] = identity
+    page = preview(client).get_data(as_text=True)
+    assert expected in page
+    assert 'action="/execute"' not in page
+
+    token = csrf(client)
+    data = dict(FORM, csrf=token, confirmation="CREATE-PROD",
+                submission_token="b" * 32, fingerprint="x")
+    response = client.post("/execute", data=data)
+    assert response.status_code == 403
+    assert factory_calls == []
+    assert fake.calls == []
+
+
+def test_fake_mode_needs_no_operator(tmp_path):
+    app, fake, _ = make_app(tmp_path)
+    client = app.test_client()
+    fields = hidden_fields(preview(client).get_data(as_text=True))
+    fields["confirm"] = "yes"
+    assert client.post("/execute", data=fields).status_code == 302
+
+
+class CrashingClient(FakeHelixClient):
+    def create_task(self, task_payload):
+        if int(task_payload["values"]["Sequence"]) == 2:
+            raise KeyboardInterrupt("worker killed")
+        return super().create_task(task_payload)
+
+
+def test_record_survives_crash_mid_run(tmp_path):
+    crashing = CrashingClient()
+    app, _, _ = make_app(tmp_path)
+    app2 = create_app(
+        app.config["SETTINGS"], client_factory=lambda s, p: crashing
+    )
+    client = app2.test_client()
+    fields = hidden_fields(preview(client).get_data(as_text=True))
+    fields["confirm"] = "yes"
+    with pytest.raises(KeyboardInterrupt):
+        client.post("/execute", data=fields)
+
+    # Resubmitting finds the checkpointed record instead of a 404 or a
+    # second CRQ.
+    response = client.post("/execute", data=fields)
+    assert response.status_code == 302
+    page = client.get(response.headers["Location"]).get_data(as_text=True)
+    assert "did not finish" in page
+    assert "CRQ000000000001" in page
+    assert "TAS000000000001" in page
+    assert len(crashing.changes) == 1
 
 
 def test_login_failure_releases_token(tmp_path):

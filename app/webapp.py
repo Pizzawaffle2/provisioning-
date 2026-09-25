@@ -139,12 +139,50 @@ def create_app(
             if not expected or not hmac.compare_digest(sent, expected):
                 abort(400, "Invalid or missing form token. Reload and retry.")
 
+    # -----------------------------------------------------------------
+    # OPERATOR AUTHORIZATION
+    #
+    # Identity comes from the internal SSO / reverse proxy (REMOTE_USER
+    # or the configured header). The proxy must strip that header from
+    # client requests. Live Helix execution is limited to
+    # AUTHORIZED_OPERATORS; the CREATE-PROD phrase is only a
+    # confirmation, not authorization.
+    # -----------------------------------------------------------------
+
+    def current_operator() -> Optional[str]:
+        identity = request.environ.get("REMOTE_USER") or request.headers.get(
+            settings.operator_identity_header
+        )
+        identity = (identity or "").strip()
+        return identity or None
+
+    def live_execution_denial() -> Optional[str]:
+        """Reason live execution is refused, or None when allowed."""
+
+        if not settings.helix_enabled:
+            return None
+        if not settings.authorized_operators:
+            return (
+                "Live execution is disabled: no AUTHORIZED_OPERATORS are "
+                "configured."
+            )
+        operator = current_operator()
+        if operator is None:
+            return (
+                "Live execution requires an identified operator. Access "
+                "the application through the internal sign-in proxy."
+            )
+        if operator.lower() not in settings.authorized_operators:
+            return f"Operator {operator!r} is not authorized to execute."
+        return None
+
     @app.context_processor
     def inject_globals() -> Dict[str, object]:
         return {
             "csrf_token": csrf_token,
             "helix_enabled": settings.helix_enabled,
             "app_env": settings.app_env,
+            "operator": current_operator(),
         }
 
     def load_matrix_or_error():
@@ -242,10 +280,21 @@ def create_app(
                 settings.helix_enabled and not settings.helix_password
             ),
             confirmation_phrase=PRODUCTION_CONFIRMATION_PHRASE,
+            execution_denied=live_execution_denial(),
         )
 
     @app.post("/execute")
     def execute():
+        denial = live_execution_denial()
+        if denial:
+            log_event(
+                logger,
+                "execution_denied",
+                logging.WARNING,
+                operator=current_operator(),
+            )
+            return render_template("error.html", message=denial), 403
+
         matrix, matrix_error = load_matrix_or_error()
         if matrix is None:
             return render_template("error.html", message=matrix_error), 503
@@ -318,15 +367,40 @@ def create_app(
         finally:
             password = None
 
+        # store.save runs before the first Helix write and after every
+        # CRQ/TAS created, so identifiers survive a crash mid-run.
         try:
             result = ProvisioningExecutor(
                 client, person_fields=person_fields
-            ).execute(plan, execution_id=execution_id)
+            ).execute(
+                plan,
+                execution_id=execution_id,
+                on_progress=store.save,
+                operator=current_operator(),
+            )
         finally:
             if isinstance(client, RealHelixClient):
                 client.close()
 
-        store.save(result)
+        try:
+            store.save(result)
+        except Exception as exc:
+            log_event(
+                logger,
+                "execution_record_failed",
+                logging.ERROR,
+                execution_id=result.execution_id,
+                crq=result.crq_number,
+                error=type(exc).__name__,
+            )
+            return render_template(
+                "error.html",
+                message="Execution finished but its record could not be "
+                f"saved. CRQ: {result.crq_number or 'none'}. Created "
+                "tasks: "
+                + (", ".join(t.task_id for t in result.succeeded) or "none")
+                + ". Do not resubmit.",
+            ), 500
         return redirect(url_for("result", execution_id=result.execution_id))
 
     @app.get("/result/<execution_id>")

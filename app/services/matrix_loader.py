@@ -473,8 +473,12 @@ class MatrixLoader:
         sequence_text = take("sequence")
         if sequence_text is not None:
             try:
-                sequence = int(float(sequence_text))
+                number = float(sequence_text)
             except ValueError:
+                number = None
+            if number is not None and number.is_integer():
+                sequence = int(number)
+            else:
                 reject(
                     f"invalid sequence {sequence_text!r}",
                     resource_key=resource_key,

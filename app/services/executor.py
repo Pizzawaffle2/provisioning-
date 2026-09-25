@@ -13,6 +13,10 @@ Failure handling:
   no tasks are attempted.
 - If a task fails, execution stops. Tasks already created keep their
   TAS IDs in the result; later tasks are marked not attempted.
+- A progress callback is invoked before the first write and after
+  every CRQ/TAS created, so callers can checkpoint identifiers
+  durably. An unexpected error is recorded on the result rather than
+  lost.
 - Nothing is retried automatically and nothing is rolled back.
   Re-running a partially executed plan would duplicate the CRQ and
   tasks, so the executor refuses to run the same plan twice.
@@ -21,7 +25,7 @@ Failure handling:
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, Set
+from typing import Callable, Optional, Set
 
 from app.helix.client import (
     HelixClient,
@@ -50,6 +54,9 @@ class DuplicateExecutionError(Exception):
     pass
 
 
+ProgressCallback = Callable[[ProvisioningExecutionResult], None]
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -65,11 +72,14 @@ class ProvisioningExecutor:
         self.person_fields = person_fields
         self.submitter = submitter
         self._executed_plan_ids: Set[str] = set()
+        self._checkpoint: ProgressCallback = lambda _result: None
 
     def execute(
         self,
         plan: ProvisioningPlan,
         execution_id: Optional[str] = None,
+        on_progress: Optional[ProgressCallback] = None,
+        operator: Optional[str] = None,
     ) -> ProvisioningExecutionResult:
         if not plan.is_valid:
             raise PlanNotExecutableError(
@@ -91,6 +101,7 @@ class ProvisioningExecutor:
             user_full_name=plan.request.full_name,
             lifecycle=plan.lifecycle.value if plan.lifecycle else None,
             backend=getattr(self.client, "name", "unknown"),
+            operator=operator,
             tasks=[
                 TaskExecutionResult(
                     sequence=task.sequence,
@@ -101,10 +112,27 @@ class ProvisioningExecutor:
             ],
         )
 
+        self._checkpoint = on_progress or (lambda _result: None)
+
         try:
+            # Durable record before any Helix write.
+            self._checkpoint(result)
             self._create_change(plan, result)
+            self._checkpoint(result)
             if result.crq_number and result.crq_instance_id:
                 self._create_tasks(plan, result)
+        except Exception as exc:
+            result.execution_error = (
+                f"Unexpected error during execution: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            log_event(
+                logger,
+                "execution_error",
+                logging.ERROR,
+                execution_id=result.execution_id,
+                error=type(exc).__name__,
+            )
         finally:
             result.finished_at = _now()
             log_event(
@@ -192,8 +220,10 @@ class ProvisioningExecutor:
                 self._fail(result, task_result, str(exc))
                 return
 
-            task_id = extract_task_id(record)
-            root_id = (record.get("values") or {}).get("RootRequestID")
+            values = record.get("values") if isinstance(record, dict) else None
+            values = values if isinstance(values, dict) else {}
+            task_id = extract_task_id({"values": values})
+            root_id = values.get("RootRequestID")
 
             if not task_id:
                 self._fail(
@@ -216,6 +246,7 @@ class ProvisioningExecutor:
 
             task_result.status = TaskStatus.SUCCEEDED
             task_result.task_id = task_id
+            self._checkpoint(result)
             log_event(
                 logger,
                 "task_created",
@@ -225,14 +256,15 @@ class ProvisioningExecutor:
                 task=task_id,
             )
 
-    @staticmethod
     def _fail(
+        self,
         result: ProvisioningExecutionResult,
         task_result: TaskExecutionResult,
         error: str,
     ) -> None:
         task_result.status = TaskStatus.FAILED
         task_result.error = error
+        self._checkpoint(result)
         log_event(
             logger,
             "task_failed",

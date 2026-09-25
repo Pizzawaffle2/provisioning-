@@ -231,9 +231,17 @@ def test_placeholders(tmp_path, user_request):
                  notes="Manager: {manager_name}"),
         task_row("bravo_tool", task="Create {employee_id}"),
         task_row("charlie_tool", task="Broken {username"),
+        task_row("delta_tool", task="Spec {username:bad}"),
+        task_row("echo_tool", task="Conv {username!z}"),
+        task_row("fox_tool", task="Attr {username.__class__}"),
     ]
     plan = plan_for(tmp_path, rows, user_request)
-    alpha, bravo, charlie = plan.tasks
+    alpha, bravo, charlie, delta, echo, fox = plan.tasks
+    assert any("plain names" in i for i in delta.issues)
+    assert any("plain names" in i for i in echo.issues)
+    assert any("unknown placeholder" in i for i in fox.issues)
+    assert delta.task_name == "Spec {username:bad}"
+    assert not plan.is_valid
     assert alpha.task_name == "Create doej (doej@michigan.gov)"
     assert alpha.notes.startswith("Manager: John Smith")
     assert any("{employee_id}" in i for i in bravo.issues)

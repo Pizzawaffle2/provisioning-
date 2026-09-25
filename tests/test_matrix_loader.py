@@ -100,6 +100,7 @@ def test_rows_without_key_or_task_are_rejected(tmp_path):
         task_row("", "Onboard"),
         task_row("echo_tool", "Onboard", task=""),
         task_row("fox_tool", "Onboard", sequence="first"),
+        task_row("fox2_tool", "Onboard", sequence=1.5),
         task_row("golf_tool", "Onboard", enabled="maybe"),
         task_row("hotel_tool", "Onboard", applicability="sometimes"),
     ]
@@ -109,7 +110,8 @@ def test_rows_without_key_or_task_are_rejected(tmp_path):
     messages = [i.message for i in data.issues]
     assert any("no resource_key" in m for m in messages)
     assert any("no task text" in m for m in messages)
-    assert any("invalid sequence" in m for m in messages)
+    assert sum("invalid sequence" in m for m in messages) == 2
+    assert any("1.5" in m for m in messages)
     assert any("invalid enabled" in m for m in messages)
     assert any("invalid applicability" in m for m in messages)
 

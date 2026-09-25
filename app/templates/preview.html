@@ -70,7 +70,12 @@
   {% for tool in form.getlist('tools') %}<input type="hidden" name="tools" value="{{ tool }}">{% endfor %}
 {% endmacro %}
 
-{% if plan.is_valid %}
+{% if plan.is_valid and execution_denied %}
+<section class="card confirm">
+  <h2>Execution not available</h2>
+  <p class="error">{{ execution_denied }}</p>
+</section>
+{% elif plan.is_valid %}
 <form method="post" action="{{ url_for('execute') }}" class="card confirm">
   {{ hidden_request() }}
   <input type="hidden" name="fingerprint" value="{{ fingerprint }}">

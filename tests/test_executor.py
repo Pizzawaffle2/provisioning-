@@ -198,3 +198,81 @@ def test_result_round_trips_through_dict(plan):
     copy = ProvisioningExecutionResult.from_dict(result.to_dict())
     assert copy.to_dict() == result.to_dict()
     assert copy.status is ExecutionStatus.PARTIAL
+
+
+def test_progress_checkpoints_before_and_during_writes(plan):
+    client = FakeHelixClient(fail_task_sequences=[3])
+    snapshots = []
+
+    def checkpoint(result):
+        snapshots.append((
+            list(client.calls),
+            result.crq_number,
+            [t.task_id for t in result.tasks],
+        ))
+
+    ProvisioningExecutor(client).execute(plan, on_progress=checkpoint)
+
+    # First checkpoint happens before any Helix call.
+    assert snapshots[0] == ([], None, [None] * 5)
+    # Then after the CRQ, after each created task, and after the failure.
+    assert snapshots[1][1] == "CRQ000000000001"
+    assert snapshots[2][2][:1] == ["TAS000000000001"]
+    assert snapshots[3][2][:2] == ["TAS000000000001", "TAS000000000002"]
+    assert len(snapshots) == 5
+
+
+def test_failing_checkpoint_before_writes_prevents_any_write(plan):
+    client = FakeHelixClient()
+
+    def broken(result):
+        raise OSError("disk full")
+
+    result = ProvisioningExecutor(client).execute(plan, on_progress=broken)
+    assert client.calls == []
+    assert "disk full" in result.execution_error
+    assert result.status is ExecutionStatus.CRQ_FAILED
+
+
+def test_unexpected_error_mid_run_is_recorded(plan):
+    client = FakeHelixClient()
+    calls = {"n": 0}
+
+    def flaky(result):
+        calls["n"] += 1
+        if calls["n"] == 4:
+            raise OSError("record write failed")
+
+    result = ProvisioningExecutor(client).execute(plan, on_progress=flaky)
+    assert result.finished_at
+    assert "record write failed" in result.execution_error
+    assert result.status is ExecutionStatus.PARTIAL
+    # Stopped after the task whose checkpoint failed.
+    assert client.calls.count("create_task") == 2
+    assert [t.task_id for t in result.succeeded] == [
+        "TAS000000000001", "TAS000000000002",
+    ]
+
+
+class GarbageClient(FakeHelixClient):
+    def create_task(self, task_payload):
+        super().create_task(task_payload)
+        return "not a record"
+
+
+def test_non_dict_task_response_fails_task(plan):
+    result = ProvisioningExecutor(GarbageClient()).execute(plan)
+    assert result.tasks[0].status is TaskStatus.FAILED
+    assert result.execution_error is None
+
+
+def test_unfinished_result_reports_in_progress(plan):
+    from app.models.execution import ProvisioningExecutionResult
+
+    result = ProvisioningExecutor(FakeHelixClient()).execute(plan)
+    data = result.to_dict()
+    data["finished_at"] = None
+    assert (
+        ProvisioningExecutionResult.from_dict(data).status
+        is ExecutionStatus.IN_PROGRESS
+    )

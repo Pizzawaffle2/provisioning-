@@ -21,6 +21,8 @@ class TaskStatus(str, Enum):
 
 
 class ExecutionStatus(str, Enum):
+    # Started and not finished: still running, or the process died.
+    IN_PROGRESS = "in_progress"
     SUCCEEDED = "succeeded"
     # CRQ created, at least one TAS failed or was not attempted.
     PARTIAL = "partial"
@@ -56,6 +58,9 @@ class ProvisioningExecutionResult:
     crq_number: Optional[str] = None
     crq_instance_id: Optional[str] = None
     crq_error: Optional[str] = None
+    # Unexpected failure outside the guarded Helix calls.
+    execution_error: Optional[str] = None
+    operator: Optional[str] = None
     tasks: List[TaskExecutionResult] = field(default_factory=list)
     started_at: str = field(default_factory=_now)
     finished_at: Optional[str] = None
@@ -77,6 +82,8 @@ class ProvisioningExecutionResult:
 
     @property
     def status(self) -> ExecutionStatus:
+        if self.finished_at is None:
+            return ExecutionStatus.IN_PROGRESS
         if not self.crq_number or not self.crq_instance_id:
             return ExecutionStatus.CRQ_FAILED
         if len(self.succeeded) == len(self.tasks):
@@ -93,6 +100,8 @@ class ProvisioningExecutionResult:
             "crq_number": self.crq_number,
             "crq_instance_id": self.crq_instance_id,
             "crq_error": self.crq_error,
+            "execution_error": self.execution_error,
+            "operator": self.operator,
             "status": self.status.value,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -123,6 +132,8 @@ class ProvisioningExecutionResult:
             crq_number=data.get("crq_number"),
             crq_instance_id=data.get("crq_instance_id"),
             crq_error=data.get("crq_error"),
+            execution_error=data.get("execution_error"),
+            operator=data.get("operator"),
             started_at=data.get("started_at") or _now(),
             finished_at=data.get("finished_at"),
             backend=data.get("backend") or "unknown",

@@ -16,7 +16,7 @@ optional and, when present, comes from the deployment environment.
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import FrozenSet, Mapping, Optional
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +61,12 @@ class Settings:
     tms_assignee_name_field: Optional[str] = None
     tms_assignee_login_field: Optional[str] = None
 
+    # Live execution is limited to these operator identities, supplied
+    # by the internal SSO / reverse proxy (REMOTE_USER or the header
+    # below). Empty means nobody may execute against live Helix.
+    authorized_operators: FrozenSet[str] = frozenset()
+    operator_identity_header: str = "X-Remote-User"
+
     @property
     def person_assignment_supported(self) -> bool:
         return bool(
@@ -104,6 +110,14 @@ class Settings:
             execution_store_dir=(
                 _as_path(env.get("EXECUTION_STORE_DIR"))
                 or PROJECT_ROOT / "var" / "executions"
+            ),
+            authorized_operators=frozenset(
+                name.strip().lower()
+                for name in (env.get("AUTHORIZED_OPERATORS") or "").split(",")
+                if name.strip()
+            ),
+            operator_identity_header=(
+                env.get("OPERATOR_IDENTITY_HEADER") or "X-Remote-User"
             ),
             tms_assignee_name_field=(
                 env.get("TMS_ASSIGNEE_NAME_FIELD") or None

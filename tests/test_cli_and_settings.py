@@ -61,6 +61,7 @@ def test_settings_defaults():
     assert settings.helix_verify_ssl is True
     assert settings.matrix_path is None
     assert not settings.person_assignment_supported
+    assert settings.authorized_operators == frozenset()
     assert "helix_password" not in repr(settings)
 
 
@@ -73,7 +74,11 @@ def test_settings_parsing():
         "TMS_ASSIGNEE_LOGIN_FIELD": "B",
         "HELIX_PASSWORD": "pw-value-123",
         "SECRET_KEY": "sk-value-456",
+        "AUTHORIZED_OPERATORS": " Alice , bob,,",
+        "OPERATOR_IDENTITY_HEADER": "X-Forwarded-User",
     })
+    assert settings.authorized_operators == frozenset({"alice", "bob"})
+    assert settings.operator_identity_header == "X-Forwarded-User"
     assert settings.helix_enabled
     assert not settings.helix_verify_ssl
     assert settings.matrix_path == PROJECT_ROOT / "config" / "m.xlsx"

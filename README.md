@@ -93,7 +93,12 @@ Flow: `/provision` form -> `/preview` dry run -> `/execute` confirmation
 
 - `HELIX_ENABLED` defaults to false; execution then uses the fake client
   and the banner reads "OFFLINE / FAKE HELIX".
-- With `HELIX_ENABLED=true` the confirmation requires typing
+- With `HELIX_ENABLED=true`, only operators listed in
+  `AUTHORIZED_OPERATORS` may execute. The identity is read from
+  `REMOTE_USER` or `OPERATOR_IDENTITY_HEADER` (default `X-Remote-User`),
+  which must be set by the internal SSO / reverse proxy and stripped from
+  client requests. With no operators configured, live execution is off.
+- In live mode the confirmation also requires typing
   `CREATE-PROD`, and the API password is taken from `HELIX_PASSWORD` or
   entered on the confirm form (used for login only, never stored or
   logged).
@@ -101,7 +106,10 @@ Flow: `/provision` form -> `/preview` dry run -> `/execute` confirmation
   at execute time differs from the previewed one (fingerprint check).
 - Each preview carries a one-time submission token, so a double-click or
   re-post shows the existing result instead of creating a second CRQ.
-- Execution records are written as JSON to `EXECUTION_STORE_DIR`.
+- Execution records are written as JSON to `EXECUTION_STORE_DIR`
+  before the first Helix write and again after every CRQ/TAS created.
+  A record with no finish time shows as "did not finish" and still
+  lists the identifiers created.
 
 ## Rules the code enforces
 

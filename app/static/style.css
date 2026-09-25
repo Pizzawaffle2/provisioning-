@@ -8,6 +8,8 @@ body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-ser
 .topbar { display: flex; gap: 1.5rem; align-items: center; padding: .75rem 1.25rem; background: var(--accent); color: #fff; }
 .topbar a { color: #fff; text-decoration: none; }
 .brand { font-weight: 600; }
+.hint-light { margin-left: auto; font-size: .85rem; opacity: .85; }
+.hint-light + .mode { margin-left: 0; }
 .mode { margin-left: auto; font-size: .8rem; font-weight: 700; padding: .2rem .6rem; border-radius: 4px; }
 .mode-fake { background: #e3ecf8; color: var(--accent); }
 .mode-live { background: var(--fail); color: #fff; }
