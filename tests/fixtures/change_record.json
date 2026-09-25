@@ -1,0 +1,23 @@
+{
+  "_comment": "Routing fields of the CHG:Infrastructure Change record validated in production (CRQ000001220383). Test fixture only; never a runtime value.",
+  "values": {
+    "Infrastructure Change ID": "CRQ000001220383",
+    "InstanceId": "AGGGGMP0CNHMJATLXQXRTLXQXRDV2F",
+    "Description": "TEST - DO NOT IMPLEMENT | MiSOC onboarding - Brendan Makidon",
+    "CAB Manager ( Change Co-ord )": "Thomas Nevai",
+    "CAB Manager Login": "nevait",
+    "Company3": "Dept of Technology Management and Budget",
+    "Support Organization": "CIP",
+    "Support Group Name": "MCS Security Operations",
+    "ASCHG": "Nathaniel Belonga",
+    "ASLOGID": "belongan",
+    "ASCPY": "Dept of Technology Management and Budget",
+    "ASORG": "CIP",
+    "ASGRP": "MCS Security Operations",
+    "ASGRPID": "SGP000000012217",
+    "Customer First Name": "Application",
+    "Customer Last Name": "Ircm",
+    "Customer Person ID": "PPL000000228542",
+    "Customer Company": "Dept of Technology Management and Budget"
+  }
+}

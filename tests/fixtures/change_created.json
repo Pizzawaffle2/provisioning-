@@ -1,0 +1,8 @@
+{
+  "_comment": "Shape of the CHG:ChangeInterface_Create entry read back from the Location header during production validation. Note the interface spells the field 'Infrastructure Change Id'. Test fixture only.",
+  "values": {
+    "z1D_Action": "CREATE",
+    "Description": "TEST - DO NOT IMPLEMENT | MiSOC onboarding - Brendan Makidon",
+    "Infrastructure Change Id": "CRQ000001220383"
+  }
+}

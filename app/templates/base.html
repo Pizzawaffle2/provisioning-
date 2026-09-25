@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}MiSOC Provisioning{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">MiSOC Provisioning</a>
+    <nav><a href="{{ url_for('provision') }}">New request</a></nav>
+    {% if operator %}<span class="hint-light">{{ operator }}</span>{% endif %}
+    {% if helix_enabled %}
+      <span class="mode mode-live">LIVE HELIX</span>
+    {% else %}
+      <span class="mode mode-fake">OFFLINE / FAKE HELIX</span>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

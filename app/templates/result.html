@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Result - MiSOC Provisioning{% endblock %}
+{% block content %}
+{% set status = result.status.value %}
+<h1>
+  {% if status == 'succeeded' %}<span class="pass">Provisioning successful</span>
+  {% elif status == 'in_progress' %}<span class="fail">Provisioning did not finish</span>
+  {% elif status == 'partial' %}<span class="fail">Provisioning partially completed</span>
+  {% else %}<span class="fail">Provisioning failed</span>{% endif %}
+</h1>
+
+{% if result.backend == 'fake' %}
+<p class="notice">Fake backend: these identifiers are simulated. Nothing was created in Helix.</p>
+{% endif %}
+
+<section class="card">
+  <dl class="pairs">
+    <dt>User</dt><dd>{{ result.user_full_name }}</dd>
+    <dt>Lifecycle</dt><dd>{{ result.lifecycle }}</dd>
+    <dt>CRQ</dt><dd>{{ result.crq_number or '-' }}</dd>
+    <dt>Tasks created</dt><dd>{{ result.succeeded|length }} / {{ result.tasks|length }}</dd>
+    <dt>Failures</dt><dd>{{ result.failed|length or 'None' }}</dd>
+    {% if result.operator %}<dt>Operator</dt><dd>{{ result.operator }}</dd>{% endif %}
+    <dt>Execution ID</dt><dd><code>{{ result.execution_id }}</code></dd>
+  </dl>
+  {% if result.crq_error %}<p class="error">{{ result.crq_error }}</p>{% endif %}
+  {% if result.execution_error %}<p class="error">{{ result.execution_error }}</p>{% endif %}
+  {% if status == 'in_progress' %}<p class="error">This execution started at {{ result.started_at }} and has no finish time. It may still be running, or the process stopped. The CRQ and tasks listed were created; check Helix before doing anything else.</p>{% endif %}
+</section>
+
+<section class="card">
+  <table class="tasks">
+    <thead><tr><th>#</th><th>Status</th><th>TAS</th><th>Resource</th><th>Task</th></tr></thead>
+    <tbody>
+    {% for t in result.tasks %}
+      <tr class="status-{{ t.status.value }}">
+        <td>{{ '%03d' % t.sequence }}</td>
+        <td>{{ t.status.value.replace('_', ' ') }}</td>
+        <td>{{ t.task_id or '' }}</td>
+        <td><code>{{ t.resource_key }}</code></td>
+        <td>{{ t.task_name }}{% if t.error %}<div class="error">{{ t.error }}</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if result.failed or result.not_attempted or status == 'in_progress' %}
+<p class="error">Do not resubmit this request. The CRQ and tasks listed above already exist; remaining tasks must be completed deliberately against {{ result.crq_number or 'the CRQ' }}.</p>
+{% endif %}
+{% endblock %}
