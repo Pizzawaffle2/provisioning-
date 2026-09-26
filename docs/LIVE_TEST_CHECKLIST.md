@@ -9,8 +9,9 @@ plans. Record every CRQ and TAS created.
 
 ## Before the first live run
 
-- [ ] Supply the real normalized workbook, set `MATRIX_PATH`, and compare
-      its headers with `docs/MATRIX_SCHEMA.md`. Add aliases if needed.
+- [ ] Set `MATRIX_PATH=config/misoc_lifecycle_matrix.xlsx`. Close or
+      resolve its open Review items and fill in `assignee_login` for
+      Person rows.
 - [ ] Dry-run onboard and offboard for a test user with
       `python -m app.cli.plan ...`. Resolve every error in the workbook,
       not in code. Expect Review items to block their resources.

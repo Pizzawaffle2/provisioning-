@@ -113,6 +113,11 @@ class ProvisioningPlanner:
 
         plan.errors.extend(validate_request(request))
         plan.warnings.extend(self.matrix.warnings)
+        for item in self.matrix.general_review_items:
+            plan.warnings.append(
+                f"Open Review item for {item.target_label} "
+                f"(Review!row {item.source_row}): {item.describe()}"
+            )
 
         if lifecycle is None:
             return plan
@@ -270,7 +275,7 @@ class ProvisioningPlanner:
         assignment = self._resolve_assignment(definition, issues)
 
         for item in self.matrix.review_items:
-            if item.applies_to(definition.resource_key, definition.lifecycle):
+            if item.applies_to_definition(definition):
                 issues.append(
                     f"open Review item (Review!row {item.source_row}): "
                     f"{item.describe()}"
@@ -433,6 +438,8 @@ class ProvisioningPlanner:
             f"Manager: {request.manager_name}",
             f"Resource: {definition.display_name}",
         ])
+        if definition.task_id:
+            lines.append(f"Matrix task: {definition.task_id}")
         if definition.tool_owner:
             lines.append(f"Tool owner (informational): {definition.tool_owner}")
         if definition.source_reference:

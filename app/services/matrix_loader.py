@@ -53,10 +53,15 @@ class MatrixSchemaError(MatrixLoadError):
 
 TASK_SHEET_NAMES = ("Lifecycle", "Lifecycle Matrix", "Tasks", "Matrix")
 REVIEW_SHEET_NAMES = ("Review",)
-TOOLS_SHEET_NAMES = ("Tools", "Tool Owners", "MiSOC Tools")
+TOOLS_SHEET_NAMES = ("Tool Owners", "Tools", "MiSOC Tools")
+
+# The header may sit below title/description rows; it is the row, among
+# the first few non-empty ones, that names the most known columns.
+HEADER_SEARCH_ROWS = 10
 
 # canonical column -> accepted normalized header spellings
 TASK_COLUMNS: Dict[str, Tuple[str, ...]] = {
+    "task_id": ("task_id", "record_id"),
     "resource_key": ("resource_key", "tool_key", "key"),
     "resource_name": (
         "resource_name", "resource", "tool", "resource_tool",
@@ -77,9 +82,11 @@ TASK_COLUMNS: Dict[str, Tuple[str, ...]] = {
     "support_company": ("support_company", "company"),
     "support_organization": (
         "support_organization", "support_org", "organization",
+        "assignee_organization",
     ),
     "support_group": ("support_group", "group", "assignee_group"),
     "tool_owner": ("tool_owner", "owner"),
+    "responsible_agency": ("responsible_agency",),
     "applicability": ("applicability",),
     "source_reference": (
         "source_reference", "source", "reference", "source_ref",
@@ -97,26 +104,35 @@ REQUIRED_TASK_COLUMNS = (
     "support_group",
 )
 
+# A Review row may point at a task (task_id), a resource
+# (resource_key [+ lifecycle]), a tool (tool_id), or nothing (a
+# workbook-wide item).
 REVIEW_COLUMNS: Dict[str, Tuple[str, ...]] = {
+    "task_id": ("task_id", "record_id"),
     "resource_key": ("resource_key", "tool_key", "key"),
-    "lifecycle": ("lifecycle", "lifecycle_action", "action"),
+    "tool_id": ("tool_id",),
+    "lifecycle": ("lifecycle", "lifecycle_action"),
     "field": ("field", "item", "column"),
     "issue": ("issue", "note", "notes", "detail", "description"),
-    "status": ("status",),
+    "current_value": ("current_value",),
+    "action": ("action", "action_required"),
+    "status": ("status", "review_status"),
+    "source_reference": ("source_reference", "source_ref", "source"),
 }
 
-REQUIRED_REVIEW_COLUMNS = ("resource_key",)
+REQUIRED_REVIEW_COLUMNS = ("issue",)
 
 TOOLS_COLUMNS: Dict[str, Tuple[str, ...]] = {
-    "resource_key": ("resource_key", "tool_key", "key"),
-    "resource_name": (
-        "resource_name", "resource", "tool", "tool_name", "system",
+    "tool_id": ("tool_id", "resource_key", "tool_key", "key"),
+    "tool_name": (
+        "tool_name", "resource_name", "resource", "tool", "system",
     ),
-    "tool_owner": ("tool_owner", "owner"),
-    "notes": ("notes",),
+    "owner_type": ("owner_type",),
+    "owner_name": ("owner_name", "tool_owner", "owner"),
+    "notes": ("notes", "review_notes"),
 }
 
-REQUIRED_TOOLS_COLUMNS = ("resource_key",)
+REQUIRED_TOOLS_COLUMNS = ("tool_id",)
 
 # Cell text that means "someone still has to decide this".
 UNRESOLVED_MARKERS = frozenset({
@@ -159,18 +175,51 @@ class LoadIssue:
 
 @dataclass
 class ReviewItem:
-    resource_key: str
+    resource_key: Optional[str]
     # None means the review note applies to every lifecycle.
     lifecycle: Optional[Lifecycle]
     field: Optional[str]
     issue: Optional[str]
     status: Optional[str]
     source_row: int
+    task_id: Optional[str] = None
+    tool_id: Optional[str] = None
+    current_value: Optional[str] = None
+    action: Optional[str] = None
+    source_reference: Optional[str] = None
+
+    @property
+    def targets_task(self) -> bool:
+        return bool(self.task_id or self.resource_key)
 
     def applies_to(self, resource_key: str, lifecycle: Lifecycle) -> bool:
         return self.resource_key == resource_key and (
             self.lifecycle is None or self.lifecycle is lifecycle
         )
+
+    def applies_to_definition(
+        self, definition: ProvisioningTaskDefinition
+    ) -> bool:
+        if self.task_id:
+            return (
+                definition.task_id is not None
+                and definition.task_id.lower() == self.task_id.lower()
+            )
+        if self.resource_key:
+            return self.applies_to(
+                definition.resource_key, definition.lifecycle
+            )
+        return False
+
+    @property
+    def target_label(self) -> str:
+        if self.task_id:
+            return self.task_id
+        if self.resource_key:
+            return self.resource_key
+        if self.tool_id:
+            return self.tool_id
+        return "workbook"
 
     def describe(self) -> str:
         parts = []
@@ -178,14 +227,18 @@ class ReviewItem:
             parts.append(self.field)
         if self.issue:
             parts.append(self.issue)
-        return ": ".join(parts) if parts else "open review item"
+        text = ": ".join(parts) if parts else "open review item"
+        if self.current_value:
+            text += f" (current: {self.current_value})"
+        return text
 
 
 @dataclass
 class ToolInfo:
-    resource_key: str
-    resource_name: Optional[str]
-    tool_owner: Optional[str]
+    tool_id: str
+    tool_name: Optional[str]
+    owner_type: Optional[str]
+    owner_name: Optional[str]
     notes: Optional[str]
 
 
@@ -206,6 +259,12 @@ class MatrixData:
     ) -> List[ProvisioningTaskDefinition]:
         return [d for d in self.definitions if d.lifecycle is lifecycle]
 
+    @property
+    def general_review_items(self) -> List[ReviewItem]:
+        """Open items about tools or the workbook rather than a task."""
+
+        return [i for i in self.review_items if not i.targets_task]
+
     def resource_choices(
         self, lifecycle: Optional[Lifecycle] = None
     ) -> List[Tuple[str, str]]:
@@ -218,9 +277,6 @@ class MatrixData:
             if definition.resource_key in seen:
                 continue
             name = definition.resource_name
-            tool = self.tools.get(definition.resource_key)
-            if not name and tool and tool.resource_name:
-                name = tool.resource_name
             seen[definition.resource_key] = name or definition.resource_key
         return list(seen.items())
 
@@ -342,25 +398,46 @@ class MatrixLoader:
         return None
 
     @staticmethod
-    def _read_rows(sheet) -> Tuple[int, List[Any], List[Tuple[int, tuple]]]:
+    def _read_rows(
+        sheet, spec: Dict[str, Tuple[str, ...]]
+    ) -> Tuple[int, List[Any], List[Tuple[int, tuple]]]:
         """
         Returns (header_row_number, header_cells, [(row_number, cells)]).
-        The header is the first non-empty row.
+
+        Title or description rows above the header are skipped: the
+        header is whichever of the first HEADER_SEARCH_ROWS non-empty
+        rows names the most known columns (the first non-empty row when
+        none does, so a missing-column error still names what was found).
         """
 
-        header_row = 0
-        header: List[Any] = []
-        rows: List[Tuple[int, tuple]] = []
-        for index, cells in enumerate(
-            sheet.iter_rows(values_only=True), start=1
-        ):
-            if not header:
-                if any(_cell_text(c) for c in cells):
-                    header_row = index
-                    header = list(cells)
-                continue
-            rows.append((index, cells))
-        return header_row, header, rows
+        all_rows = [
+            (index, cells)
+            for index, cells in enumerate(
+                sheet.iter_rows(values_only=True), start=1
+            )
+        ]
+        non_empty = [
+            (index, cells)
+            for index, cells in all_rows
+            if any(_cell_text(c) for c in cells)
+        ]
+        if not non_empty:
+            return 0, [], []
+
+        known = {alias for aliases in spec.values() for alias in aliases}
+
+        def score(cells) -> int:
+            return len({normalize_header(c) for c in cells} & known)
+
+        candidates = non_empty[:HEADER_SEARCH_ROWS]
+        best_index, best_cells = max(
+            candidates, key=lambda item: (score(item[1]), -item[0])
+        )
+        if score(best_cells) == 0:
+            best_index, best_cells = non_empty[0]
+
+        rows = [(i, c) for i, c in all_rows if i > best_index]
+        return best_index, list(best_cells), rows
 
     @staticmethod
     def _map_columns(
@@ -391,7 +468,7 @@ class MatrixLoader:
     # -----------------------------------------------------------------
 
     def _load_tasks(self, sheet, data: MatrixData) -> None:
-        _, header, rows = self._read_rows(sheet)
+        _, header, rows = self._read_rows(sheet, TASK_COLUMNS)
         if not header:
             raise MatrixSchemaError(f"Sheet '{sheet.title}' is empty.")
 
@@ -399,6 +476,7 @@ class MatrixLoader:
             sheet.title, header, TASK_COLUMNS, REQUIRED_TASK_COLUMNS
         )
 
+        seen_task_ids: Dict[str, int] = {}
         for row_number, cells in rows:
             raw = {
                 name: _cell_text(cells[index]) if index < len(cells) else None
@@ -409,8 +487,24 @@ class MatrixLoader:
             definition = self._parse_task_row(
                 sheet.title, row_number, raw, data
             )
-            if definition is not None:
-                data.definitions.append(definition)
+            if definition is None:
+                continue
+            if definition.task_id:
+                key = definition.task_id.lower()
+                if key in seen_task_ids:
+                    data.issues.append(
+                        LoadIssue(
+                            sheet.title,
+                            row_number,
+                            f"duplicate task_id {definition.task_id!r} "
+                            f"(first used at row {seen_task_ids[key]})",
+                            resource_key=definition.resource_key,
+                            lifecycle=definition.lifecycle,
+                        )
+                    )
+                    continue
+                seen_task_ids[key] = row_number
+            data.definitions.append(definition)
 
     def _parse_task_row(
         self,
@@ -527,6 +621,8 @@ class MatrixLoader:
                 )
 
         return ProvisioningTaskDefinition(
+            task_id=take("task_id"),
+            responsible_agency=take("responsible_agency"),
             resource_key=resource_key,
             lifecycle=lifecycle,
             task_name=task_name,
@@ -553,13 +649,16 @@ class MatrixLoader:
     # -----------------------------------------------------------------
 
     def _load_review(self, sheet, data: MatrixData) -> None:
-        _, header, rows = self._read_rows(sheet)
+        _, header, rows = self._read_rows(sheet, REVIEW_COLUMNS)
         if not header:
             return
 
         columns = self._map_columns(
             sheet.title, header, REVIEW_COLUMNS, REQUIRED_REVIEW_COLUMNS
         )
+        known_task_ids = {
+            d.task_id.lower() for d in data.definitions if d.task_id
+        }
 
         for row_number, cells in rows:
             raw = {
@@ -573,32 +672,34 @@ class MatrixLoader:
             if status and status.strip().lower() in REVIEW_CLOSED_STATUSES:
                 continue
 
-            resource_key_text = raw.get("resource_key")
-            if not resource_key_text:
-                data.issues.append(
-                    LoadIssue(
-                        sheet.title,
-                        row_number,
-                        "review row has no resource_key",
-                        lifecycle_unknown=True,
-                    )
-                )
-                continue
-
             lifecycle_text = raw.get("lifecycle")
             lifecycle = parse_lifecycle(lifecycle_text)
-            resource_key = normalize_resource_key(resource_key_text)
-            if lifecycle_text and lifecycle is None:
+            resource_key_text = raw.get("resource_key")
+            resource_key = (
+                normalize_resource_key(resource_key_text)
+                if resource_key_text
+                else None
+            )
+            task_id = raw.get("task_id")
+
+            def reject(message: str) -> None:
                 data.issues.append(
                     LoadIssue(
                         sheet.title,
                         row_number,
-                        f"review row has invalid lifecycle "
-                        f"{lifecycle_text!r}",
+                        message,
                         resource_key=resource_key,
                         lifecycle_unknown=True,
                     )
                 )
+
+            if lifecycle_text and lifecycle is None:
+                reject(f"review row has invalid lifecycle {lifecycle_text!r}")
+                continue
+
+            if task_id and task_id.lower() not in known_task_ids:
+                # A typo here would silently unblock a task.
+                reject(f"review row names unknown task_id {task_id!r}")
                 continue
 
             data.review_items.append(
@@ -609,6 +710,11 @@ class MatrixLoader:
                     issue=raw.get("issue"),
                     status=status,
                     source_row=row_number,
+                    task_id=task_id,
+                    tool_id=raw.get("tool_id"),
+                    current_value=raw.get("current_value"),
+                    action=raw.get("action"),
+                    source_reference=raw.get("source_reference"),
                 )
             )
 
@@ -617,7 +723,7 @@ class MatrixLoader:
     # -----------------------------------------------------------------
 
     def _load_tools(self, sheet, data: MatrixData) -> None:
-        _, header, rows = self._read_rows(sheet)
+        _, header, rows = self._read_rows(sheet, TOOLS_COLUMNS)
         if not header:
             return
 
@@ -630,19 +736,19 @@ class MatrixLoader:
             data.warnings.append(str(exc))
             return
 
-        for row_number, cells in rows:
+        for _row_number, cells in rows:
             raw = {
                 name: _cell_text(cells[index]) if index < len(cells) else None
                 for name, index in columns.items()
             }
-            key_text = raw.get("resource_key")
-            if not key_text:
+            tool_id = raw.get("tool_id")
+            if not tool_id:
                 continue
-            key = normalize_resource_key(key_text)
-            data.tools[key] = ToolInfo(
-                resource_key=key,
-                resource_name=raw.get("resource_name"),
-                tool_owner=raw.get("tool_owner"),
+            data.tools[tool_id] = ToolInfo(
+                tool_id=tool_id,
+                tool_name=raw.get("tool_name"),
+                owner_type=raw.get("owner_type"),
+                owner_name=raw.get("owner_name"),
                 notes=raw.get("notes"),
             )
 

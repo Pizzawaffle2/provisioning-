@@ -1,101 +1,132 @@
-# Lifecycle matrix schema
+# Lifecycle matrix format
 
-The loader (`app/services/matrix_loader.py`) reads the normalized MiSOC
-workbook with openpyxl. **The real workbook was not available when this
-loader was written.** The column names below are a documented contract plus a set
-of aliases. Before relying on output, open the real workbook, compare
-its headers with this page, and add aliases in `TASK_COLUMNS` /
-`REVIEW_COLUMNS` / `TOOLS_COLUMNS` if they differ. Do not rename
-workbook columns to fit the code without the matrix owner's agreement.
+The application reads its tasks and routing from
+`config/misoc_lifecycle_matrix.xlsx` (set `MATRIX_PATH`). This is the
+canonical, human-maintained matrix. Edit it directly; the app reloads it
+when the file changes.
 
-Headers are matched case-insensitively after collapsing any run of
-non-alphanumeric characters to `_` ("Resource/Tool" -> `resource_tool`).
-The header is the first non-empty row of each sheet.
+`config/reference/MatrixMisoc_Tools_Normalized.xlsx` is the workbook the
+canonical matrix was built from. It is kept for provenance only. The app
+does not read it. `scripts/convert_reference_matrix.py` performed the
+one-time conversion and lists every transformation on the output's
+**About** sheet. Rerunning it overwrites the canonical file, so only do
+that deliberately.
 
-## Task sheet (required)
+Blank cells mean unknown. Nothing is defaulted, not even the MiSOC queue.
 
-Sheet name: `Lifecycle` (also accepted: `Lifecycle Matrix`, `Tasks`,
-`Matrix`, or any name passed with `--sheet`).
+## Sheets
 
-| Column | Header required | Accepted headers | Meaning |
-|---|---|---|---|
-| resource_key | yes | Resource Key, Tool Key, Key | Stable key for the resource. Lower-cased; used for selection. |
-| resource_name | | Resource, Tool, Resource/Tool, Tool Name, System | Display name. |
-| lifecycle | yes | Lifecycle, Lifecycle Action, Action | `Onboard`/`Onboarding` or `Offboard`/`Offboarding`. Anything else rejects the row. |
-| task_name | yes | Task, Task Name, Task Text | TAS TaskName/Summary. May use placeholders (below). |
-| notes | | Notes, Instructions, Notes/Instructions | Prepended to the TAS Notes. May use placeholders. |
-| sequence | | Sequence, Seq, Order | Integer. Rows without one go after sequenced rows, in workbook order. |
-| assignment_type | yes | Assignment Type | `Queue`/`Group`/`Support Group` or `Person`/`Individual`/`Named`/`Named Assignee`/`Analyst`. |
-| assignee_name | | Assignee Name, Named Assignee, Assignee, Support Assignee | Required for person rows. |
-| assignee_login | | Assignee Login, Assignee Login ID, Login, Login ID | Required for person rows. |
-| support_company | yes | Support Company, Company | TAS `Support Company`. |
-| support_organization | yes | Support Organization, Support Org, Organization | TAS `Assignee Organization`. |
-| support_group | yes | Support Group, Group, Assignee Group | TAS `Assignee Group`. |
-| tool_owner | | Tool Owner, Owner | Informational only; never used for routing. |
-| applicability | | Applicability | `Always`/`Required`/`Mandatory` or `Selected`/`Optional`/`Selectable`. |
-| source_reference | | Source Reference, Source, Reference, Source Ref | Traceability back to the original matrix. |
-| enabled | | Enabled, Active | `Yes`/`No` (blank = enabled). |
+| Sheet | Required | Purpose |
+|---|---|---|
+| About | no | Notes for people. Ignored by the loader. |
+| Lifecycle | yes | One row per task per lifecycle. Also accepted: `Tasks`, `Lifecycle Matrix`, `Matrix`. |
+| Review | expected | Open questions. Open items block the tasks they name. |
+| Tool Owners | no | Who owns each tool. Informational; never used for routing. Also accepted: `Tools`, `MiSOC Tools`. |
 
-"Header required" means the column must exist. Individual cells may
-still be blank; the planner decides whether a blank matters for the rows
-it selects.
+On every sheet the header may sit below title or description rows. The
+loader uses the row (within the first 10 non-empty rows) that names the
+most known columns. Headers match case-insensitively; spaces and
+punctuation count as `_` ("Task ID" = `task_id`).
+
+## Lifecycle sheet
+
+| Column | Header required | Meaning |
+|---|---|---|
+| task_id | | Stable ID, e.g. `ONB-002`. Must be unique. Review rows reference it. |
+| sequence | | Integer creation order within a lifecycle. Non-integers reject the row. Rows without one go last, in workbook order. |
+| lifecycle | yes | `Onboard`/`Onboarding` or `Offboard`/`Offboarding`. Onboard and offboard rows are independent. |
+| resource_key | yes | Resource identifier, e.g. `adm_account`. Lower-cased. Used for resource selection. |
+| resource_name | | Display name. |
+| task_name | yes | TAS TaskName/Summary. Placeholders allowed. |
+| notes | | Prepended to the TAS Notes. Placeholders allowed. |
+| assignment_type | yes | `Queue` (also `Group`, `Support Group`) or `Person` (also `Individual`, `Named`, `Named Assignee`, `Analyst`). |
+| assignee_name | | Required for Person rows. |
+| assignee_login | | Required for Person rows (Helix login ID). |
+| support_company | yes | TAS `Support Company`. |
+| support_organization | yes | TAS `Assignee Organization`. Also accepted: `assignee_organization`. |
+| support_group | yes | TAS `Assignee Group`. Also accepted: `assignee_group`. |
+| responsible_agency | | Informational. |
+| applicability | | `Always` (also `Required`, `Mandatory`) or `Selected` (also `Optional`, `Selectable`). |
+| enabled | | `Yes`/`No`; blank = enabled. |
+| source_reference | | Where the row came from. Also accepted: `source_ref`. |
+
+"Header required" means the column must exist. Cells may still be blank;
+the planner decides whether a blank matters for the tasks it selects.
+
+Also accepted for compatibility: `tool_owner` (informational), and the
+older aliases listed in `TASK_COLUMNS` in `app/services/matrix_loader.py`.
+
+### Placeholders
+
+`task_name` and `notes` may use `{full_name}`, `{first_name}`,
+`{last_name}`, `{username}`, `{email}`, `{manager_name}`, written as
+plain names. Format specifications, conversions, attribute access and
+unknown names fail validation.
 
 ### Unresolved values
 
-These cell values are treated as explicitly unresolved. They are stored
-as blank and the field is recorded on the definition:
+These cell values are explicit "not decided yet" markers. They are
+stored as blank and recorded as unresolved:
 
 `TBD`, `TBC`, `Unresolved`, `Unknown`, `Review`, `Needs Review`, `?`,
 `??`, `???`, `Pending`, `Unconfirmed`
 
-A selected task with an unresolved or blank routing field fails
-validation. Nothing is defaulted, not even the MiSOC queue.
+An unrecognised `assignment_type` (for example `Tool list`) is also
+unresolved.
 
-### Placeholders
+## Review sheet
 
-`task_name` and `notes` may contain `{full_name}`, `{first_name}`,
-`{last_name}`, `{username}`, `{email}`, `{manager_name}`. Any other
-`{...}` fails validation.
+Each row is one open question. Close it by setting `status` to
+`Resolved`, `Closed` or `Done`; closed rows are ignored.
 
-### Selection rules
+| Column | Header required | Meaning |
+|---|---|---|
+| task_id | | The task this item blocks. Must match a Lifecycle `task_id`, or the row is rejected (a typo would silently unblock a task). |
+| resource_key | | Alternative target: every task for this resource, optionally narrowed by `lifecycle`. |
+| tool_id | | A Tool Owners row this item concerns. |
+| lifecycle | | Narrows a `resource_key` target. |
+| field | | What is in question (routing, applicability, ...). |
+| issue | yes | The question. |
+| current_value | | What the matrix currently says. |
+| action | | What needs to happen to close it. |
+| status | | `Open`, `Resolved`, ... Also accepted: `review_status`. |
+| source_reference | | Provenance. |
 
-- Only rows whose lifecycle matches the request are considered. Onboard
-  and offboard rows are independent.
-- Disabled rows are skipped and reported as a warning.
+Use one row per target. An item naming two tasks is two rows.
+
+- **Task or resource items** block execution of every selected task they
+  match.
+- **Tool items and items with no target** (workbook-wide questions)
+  appear as warnings on every plan and on the dashboard. They do not
+  block execution.
+
+## Tool Owners sheet
+
+| Column | Header required | Meaning |
+|---|---|---|
+| tool_id | yes | e.g. `TOOL-011`. |
+| tool_name | | e.g. `Gigamon`. |
+| owner_type | | `Person` or `Group`. |
+| owner_name | | Owner. Informational only. A tool owner is not the task assignee. |
+| notes | | Free text. |
+| source_reference | | Provenance. |
+
+## Selection rules
+
+- Only enabled rows whose lifecycle matches the request are considered.
 - No resources requested: every enabled row for the lifecycle.
 - Resources requested: rows for those resource keys, plus rows marked
-  `Always`. A row with an unresolved applicability that is not requested
+  `Always`. A row with an unresolved applicability that was not requested
   fails validation, because it cannot be decided whether it applies.
 - A requested key with no enabled rows for the lifecycle fails
   validation.
-- Two selected rows with the same resource key and task text (ignoring
-  case and spacing) fail validation.
-
-## Review sheet (optional, strongly expected)
-
-Sheet name: `Review`. A missing sheet produces a warning.
-
-| Column | Header required | Accepted headers |
-|---|---|---|
-| resource_key | yes | Resource Key, Tool Key, Key |
-| lifecycle | | Lifecycle, Lifecycle Action, Action (blank = all lifecycles) |
-| field | | Field, Item, Column |
-| issue | | Issue, Note, Notes, Detail, Description |
-| status | | Status (`Resolved`/`Closed`/`Done` rows are ignored) |
-
-Every open review row blocks execution of any selected task with the
-same resource key and lifecycle.
-
-## Tools sheet (optional)
-
-Sheet name: `Tools` (also `Tool Owners`, `MiSOC Tools`). Columns:
-resource_key (required), resource_name, tool_owner, notes. Used for
-display names on the request form. It does not change routing.
+- Two selected rows with the same resource key and task text fail
+  validation.
 
 ## Rejected rows
 
-Rows missing a resource key or task text, or with an invalid lifecycle,
-sequence, enabled or applicability value, are rejected and listed with
-their sheet and row number. A rejected row fails validation for its own
-lifecycle (or for every lifecycle when the lifecycle itself is invalid)
-and is only a warning for the other lifecycle.
+Rows missing a resource key or task text, with a duplicate `task_id`, or
+with an invalid lifecycle, sequence, enabled or applicability value are
+rejected and listed with sheet and row. A rejected row fails validation
+for its own lifecycle (or every lifecycle when its lifecycle is unknown)
+and is a warning for the other lifecycle.

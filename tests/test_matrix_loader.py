@@ -165,16 +165,19 @@ def test_review_and_tools_sheets(tmp_path):
     )
     data = load_matrix(path)
 
-    assert len(data.review_items) == 2
-    alpha_item, bravo_item = data.review_items
+    assert len(data.review_items) == 3
+    alpha_item, bravo_item, general = data.review_items
+    # A row with no task, resource or tool is a workbook-wide item.
+    assert data.general_review_items == [general]
+    assert general.target_label == "workbook"
     assert alpha_item.applies_to("alpha_tool", Lifecycle.OFFBOARD)
     assert not alpha_item.applies_to("alpha_tool", Lifecycle.ONBOARD)
     assert bravo_item.lifecycle is None
     assert bravo_item.applies_to("bravo_tool", Lifecycle.ONBOARD)
     assert bravo_item.applies_to("bravo_tool", Lifecycle.OFFBOARD)
-    assert any("review row has no resource_key" in i.message for i in data.issues)
+    assert data.issues == []
 
-    assert data.tools["alpha_tool"].tool_owner == "Owner A"
+    assert data.tools["alpha_tool"].owner_name == "Owner A"
 
 
 def test_missing_review_sheet_is_a_warning(tmp_path):
@@ -197,3 +200,69 @@ def test_resource_choices(standard_matrix_path):
     assert data.resource_choices(Lifecycle.OFFBOARD) == [
         ("alpha_tool", "Alpha Tool"), ("bravo_tool", "Bravo Tool"),
     ]
+
+
+def test_header_below_title_rows(tmp_path):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Tasks"
+    sheet.append(["MiSOC lifecycle tasks"])
+    sheet.append(["Some description of the sheet."])
+    sheet.append(["task_id", "lifecycle", "resource_key", "task_name",
+                  "assignment_type", "support_company",
+                  "assignee_organization", "assignee_group"])
+    sheet.append(["ONB-001", "Onboarding", "x_tool", "Do x", "Queue",
+                  "Co", "Org", "Grp"])
+    path = tmp_path / "m.xlsx"
+    workbook.save(path)
+    [definition] = load_task_definitions(path)
+    assert definition.task_id == "ONB-001"
+    assert definition.support_organization == "Org"
+    assert definition.source_row == 4
+
+
+TASK_ID_HEADER = ["Task ID"] + TASK_HEADER
+
+
+def test_duplicate_task_id_rejected(tmp_path):
+    rows = [["T-1"] + task_row("alpha_tool"), ["t-1"] + task_row("bravo_tool")]
+    data = load_matrix(write_workbook(tmp_path / "m.xlsx", rows,
+                                      header=TASK_ID_HEADER))
+    assert [d.resource_key for d in data.definitions] == ["alpha_tool"]
+    assert "duplicate task_id" in data.issues[0].message
+
+
+def test_review_targets(tmp_path):
+    rows = [["T-1"] + task_row("alpha_tool"), ["T-2"] + task_row("bravo_tool")]
+    path = write_workbook(
+        tmp_path / "m.xlsx", rows, header=TASK_ID_HEADER,
+        review_header=("task_id", "tool_id", "field", "issue", "review_status"),
+        review_rows=[
+            ["t-2", "", "routing", "confirm group", "Open"],
+            ["", "TOOL-9", "owner", "confirm owner", "Open"],
+            ["T-404", "", "routing", "typo", "Open"],
+            ["T-1", "", "routing", "done", "Resolved"],
+        ],
+    )
+    data = load_matrix(path)
+    task_item, tool_item = data.review_items
+    alpha, bravo = data.definitions
+    assert task_item.applies_to_definition(bravo)
+    assert not task_item.applies_to_definition(alpha)
+    assert data.general_review_items == [tool_item]
+    assert tool_item.target_label == "TOOL-9"
+    [issue] = data.issues
+    assert "unknown task_id 'T-404'" in issue.message
+    assert issue.lifecycle_unknown
+
+
+def test_tool_owner_sheet(tmp_path):
+    path = write_workbook(
+        tmp_path / "m.xlsx", standard_rows(),
+        tools_header=("tool_id", "tool_name", "owner_type", "owner_name"),
+        tools_rows=[["TOOL-1", "Gigamon", "Person", "Charlie Smith"]],
+    )
+    tool = load_matrix(path).tools["TOOL-1"]
+    assert (tool.tool_name, tool.owner_type, tool.owner_name) == (
+        "Gigamon", "Person", "Charlie Smith",
+    )

@@ -6,7 +6,7 @@ from app.models.provisioning_task import (
 )
 from app.services.matrix_loader import load_matrix
 from app.services.planner import ProvisioningPlanner, validate_request
-from tests.conftest import standard_rows, task_row, write_workbook
+from tests.conftest import TASK_HEADER, standard_rows, task_row, write_workbook
 
 
 def plan_for(tmp_path, rows, request, review_rows=None, person=False, **kw):
@@ -283,3 +283,23 @@ def test_fingerprint_changes_with_content(standard_matrix_path, user_request):
     second = ProvisioningPlanner(matrix).plan(user_request)
     assert first.plan_id != second.plan_id
     assert first.fingerprint() != second.fingerprint()
+
+
+def test_review_by_task_id_and_general_items(tmp_path, user_request):
+    header = ["Task ID"] + TASK_HEADER
+    rows = [["T-1"] + task_row("alpha_tool"), ["T-2"] + task_row("bravo_tool")]
+    plan = plan_for(
+        tmp_path, rows, user_request, header=header,
+        review_header=("task_id", "tool_id", "field", "issue", "status"),
+        review_rows=[
+            ["T-2", "", "routing", "confirm group", "Open"],
+            ["", "", "scope", "more tasks may be needed", "Open"],
+        ],
+    )
+    alpha, bravo = plan.tasks
+    assert alpha.issues == []
+    assert any("confirm group" in i for i in bravo.issues)
+    assert len(plan.errors) == 1
+    assert any("more tasks may be needed" in w for w in plan.warnings)
+    assert "Matrix task: T-1" in alpha.notes
+    assert alpha.definition.source_location.startswith("T-1, ")

@@ -30,5 +30,35 @@
   {% endif %}
 </section>
 
+{% if matrix and matrix.general_review_items %}
+<section class="card">
+  <h2>Open review items (not tied to a task)</h2>
+  <p class="hint">Shown as warnings on every plan. Task-level review items block their task and appear in the preview.</p>
+  <table>
+    <thead><tr><th>Target</th><th>Item</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for item in matrix.general_review_items %}
+      <tr><td>{{ item.target_label }}</td><td>{{ item.describe() }}</td><td>{{ item.action or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if matrix and matrix.tools %}
+<section class="card">
+  <h2>Tool owners</h2>
+  <p class="hint">Informational. Ownership is not used to route tasks.</p>
+  <table>
+    <thead><tr><th>Tool</th><th>Owner</th><th>Type</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for tool in matrix.tools.values() %}
+      <tr><td>{{ tool.tool_name or tool.tool_id }} <code>{{ tool.tool_id }}</code></td><td>{{ tool.owner_name or '' }}</td><td>{{ tool.owner_type or '' }}</td><td>{{ tool.notes or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <p><a class="button" href="{{ url_for('provision') }}">Start a new request</a></p>
 {% endblock %}
