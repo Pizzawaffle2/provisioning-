@@ -126,6 +126,9 @@ class ProvisioningTaskDefinition:
     lifecycle: Lifecycle
     task_name: str
 
+    # Stable identifier from the matrix (e.g. ONB-002). Review items
+    # reference it.
+    task_id: Optional[str] = None
     resource_name: Optional[str] = None
     notes: str = ""
     sequence: Optional[int] = None
@@ -141,6 +144,7 @@ class ProvisioningTaskDefinition:
 
     # Informational only. Never used for routing.
     tool_owner: Optional[str] = None
+    responsible_agency: Optional[str] = None
 
     # "always" or "selected"; None when the workbook has no
     # applicability column or the cell is blank/unresolved.
@@ -162,6 +166,9 @@ class ProvisioningTaskDefinition:
 
     @property
     def source_location(self) -> str:
+        location = "unknown source row"
         if self.source_sheet and self.source_row:
-            return f"{self.source_sheet}!row {self.source_row}"
-        return "unknown source row"
+            location = f"{self.source_sheet}!row {self.source_row}"
+        if self.task_id:
+            return f"{self.task_id}, {location}"
+        return location

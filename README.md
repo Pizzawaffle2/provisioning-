@@ -21,7 +21,7 @@ UserRequest
 |---|---|
 | Helix auth, CRQ create, Change Manager/Coordinator routing, single TAS create | Proven in production (see `scripts/diagnostics/`) |
 | Matrix loader, planner, dry run, executor, Flask UI | Built and unit tested offline with a fake Helix client |
-| Real workbook | **Not in the repository yet.** Loader follows `docs/MATRIX_SCHEMA.md` |
+| Lifecycle matrix | `config/misoc_lifecycle_matrix.xlsx` (canonical, converted from the reference workbook in `config/reference/`). Format: `docs/MATRIX_SCHEMA.md` |
 | Person-assigned TAS, non-MCS groups, multi-task CRQ | Needs live validation, see `docs/LIVE_TEST_CHECKLIST.md` |
 
 ## Layout
@@ -43,7 +43,10 @@ app/
   cli/plan.py               dry-run CLI
   webapp.py, templates/, static/  Flask UI
 config/settings.py          environment settings
+config/misoc_lifecycle_matrix.xlsx  canonical lifecycle matrix (edit this)
+config/reference/           original workbook, kept for provenance
 scripts/diagnostics/        live discovery/validation scripts (need Helix)
+scripts/convert_reference_matrix.py  one-time reference -> canonical conversion
 scripts/make_sample_matrix.py  synthetic workbook for local development
 tests/                      offline test suite (no network)
 wsgi.py                     Gunicorn entry point
@@ -64,7 +67,7 @@ pytest
 ## Dry run
 
 ```
-python -m app.cli.plan --matrix path/to/MatrixMisoc_Tools_Normalized.xlsx \
+python -m app.cli.plan --matrix config/misoc_lifecycle_matrix.xlsx \
     --lifecycle onboard --first Jane --last Doe --username doej \
     --email doej@michigan.gov --manager "John Smith" \
     [--tools key1,key2] [--execute-fake]
@@ -74,7 +77,8 @@ Exit status is 0 when validation passes, 1 when it fails, 2 when the
 matrix cannot be loaded. `--execute-fake` also runs the plan against the
 in-memory fake client. No Helix call is ever made by this command.
 
-Without the real workbook, generate a clearly labelled synthetic one:
+The real matrix is `config/misoc_lifecycle_matrix.xlsx`. For UI work
+with made-up data, generate a clearly labelled synthetic one:
 
 ```
 python -m scripts.make_sample_matrix var/sample_matrix.xlsx
@@ -83,7 +87,7 @@ python -m scripts.make_sample_matrix var/sample_matrix.xlsx
 ## Web UI
 
 ```
-MATRIX_PATH=var/sample_matrix.xlsx flask --app wsgi run --debug
+MATRIX_PATH=config/misoc_lifecycle_matrix.xlsx flask --app wsgi run --debug
 # or
 gunicorn --bind 0.0.0.0:8000 wsgi:app
 ```
