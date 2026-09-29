@@ -30,10 +30,15 @@ plans. Record every CRQ and TAS created.
 2. **Queue tasks routed to groups other than MCS Security Operations.**
    Only MCS Security Operations has been proven. For each distinct
    company / organization / group in the matrix, confirm Helix accepts
-   it and resolves an Assignee Group ID.
+   it and resolves an Assignee Group ID. Start read-only with
+   `python -m scripts.diagnostics.inspect_support_groups`, which looks
+   every matrix group up on CTM:Support Group without creating tickets
+   in other teams' queues.
 3. **Person-assigned tasks.** The TMS:Task individual-assignee field
    names are not known. Identify them (read-only inspection of TMS:Task
-   first), set `TMS_ASSIGNEE_NAME_FIELD` and `TMS_ASSIGNEE_LOGIN_FIELD`,
+   first: assign a task to a person by hand in Smart IT, then run
+   `python -m scripts.diagnostics.inspect_tms_task_fields TAS... --login
+   <login> --name "<full name>"`), set `TMS_ASSIGNEE_NAME_FIELD` and `TMS_ASSIGNEE_LOGIN_FIELD`,
    then create one person-assigned task and confirm the assignee
    resolves. Until then the planner blocks every person-assigned row.
 4. **Multi-task CRQ.** One controlled onboarding request with the full
