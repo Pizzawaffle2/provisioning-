@@ -10,7 +10,9 @@ Assign a task to a person by hand in Smart IT first, then run:
     python -m scripts.diagnostics.inspect_tms_task_fields TAS000000123456 \\
         --login rearickm --name "Moniqua Rearick"
 
-The script prints every non-empty field on that task and marks the
+The script prints every non-empty field on that task, lists empty
+fields with "assign" in the name (so their names show even on a
+group-only task), and marks the
 fields whose value equals the given login or name. Those are the
 candidates for TMS_ASSIGNEE_LOGIN_FIELD and TMS_ASSIGNEE_NAME_FIELD.
 Nothing is created or modified.
@@ -54,6 +56,10 @@ def matching_fields(values: Dict, needle: Optional[str]) -> List[str]:
         for name, value in values.items()
         if isinstance(value, str) and value.strip().lower() == target
     )
+
+
+def is_assignee_field(name: str) -> bool:
+    return "assign" in name.lower()
 
 
 def fetch_task(
@@ -147,22 +153,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     login_fields = matching_fields(values, args.login)
     name_fields = matching_fields(values, args.name)
 
-    print(f"Task {args.task_id}: non-empty fields")
+    print(f"Task {args.task_id}: non-empty fields, plus empty assignee fields")
     print("-" * 40)
 
     for name in sorted(values):
         value = values[name]
-        if value in (None, ""):
+        empty = value in (None, "")
+        if empty and not is_assignee_field(name):
             continue
         marks = []
         if name in login_fields:
             marks.append("LOGIN")
         if name in name_fields:
             marks.append("NAME")
-        if "assign" in name.lower():
+        if is_assignee_field(name):
             marks.append("assign")
         flag = f"  <-- {', '.join(marks)}" if marks else ""
-        print(f"{name}: {value}{flag}")
+        shown = "(empty)" if empty else value
+        print(f"{name}: {shown}{flag}")
 
     print()
     print(f"Fields equal to login {args.login!r}: {login_fields or 'none'}")

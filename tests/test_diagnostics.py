@@ -147,6 +147,12 @@ def test_matching_fields_ignores_case_whitespace_and_non_strings():
     assert tms_mod.matching_fields(values, None) == []
 
 
+def test_is_assignee_field_is_case_insensitive():
+    assert tms_mod.is_assignee_field("Assignee Group")
+    assert tms_mod.is_assignee_field("zTmpRunAssignment")
+    assert not tms_mod.is_assignee_field("Submitter")
+
+
 def test_fetch_task_queries_task_id(monkeypatch):
     calls = []
     monkeypatch.setattr(
