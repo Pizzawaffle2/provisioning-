@@ -106,6 +106,34 @@ def test_classify_matches_requires_exactly_one_enabled_record():
     assert groups_mod.classify_matches([enabled, enabled]) == "MULTIPLE"
 
 
+def test_similar_name_qualifications_full_name_then_last_word():
+    assert groups_mod.similar_name_qualifications("MiSAP Keylight") == [
+        "'Support Group Name' LIKE \"%MiSAP Keylight%\"",
+        "'Support Group Name' LIKE \"%Keylight%\"",
+    ]
+    assert groups_mod.similar_name_qualifications("Solo") == [
+        "'Support Group Name' LIKE \"%Solo%\"",
+    ]
+
+
+def test_find_similar_groups_dedupes_across_searches(monkeypatch):
+    calls = []
+    record = {"Support Group ID": "SGP1", "Support Organization": "CTO"}
+    monkeypatch.setattr(
+        groups_mod.requests,
+        "get",
+        _stub_get(calls, {"entries": [{"values": record}]}),
+    )
+
+    found = groups_mod.find_similar_groups(
+        "https://h", "t", "CIS Enterprise Monitoring", True
+    )
+
+    assert found == [record]
+    assert len(calls) == 2
+    assert all(c[0].endswith("/CTM:Support%20Group") for c in calls)
+
+
 def test_matching_fields_ignores_case_whitespace_and_non_strings():
     values = {
         "Assignee Login ID": "RearickM ",

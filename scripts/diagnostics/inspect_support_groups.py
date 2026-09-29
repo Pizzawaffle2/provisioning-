@@ -9,7 +9,9 @@ company / organization / group used in the matrix. Creating a live
 task per group would drop tickets into other teams' queues, so this
 script looks each combination up on CTM:Support Group instead and
 reports whether exactly one enabled group matches, with its Support
-Group ID (SGP...). Nothing is created or modified.
+Group ID (SGP...). A group that is not found is searched by name
+alone, to show the company / organization Helix actually has it
+under. Nothing is created or modified.
 
     python -m scripts.diagnostics.inspect_support_groups
     python -m scripts.diagnostics.inspect_support_groups --matrix PATH
@@ -105,13 +107,13 @@ def build_qualification(company: str, organization: str, group: str) -> str:
     )
 
 
-def lookup_group(
+def _query(
     base_url: str,
     token: str,
-    key: GroupKey,
+    qualification: str,
     verify_ssl: bool,
 ) -> List[Dict]:
-    """GET matching CTM:Support Group entries. Read-only."""
+    """GET CTM:Support Group entries matching a qualification. Read-only."""
 
     url = (
         f"{base_url.rstrip('/')}/api/arsys/v1/entry/"
@@ -121,7 +123,7 @@ def lookup_group(
     response = requests.get(
         url,
         headers=build_headers(token),
-        params={"q": build_qualification(*key)},
+        params={"q": qualification},
         verify=verify_ssl,
         timeout=30,
     )
@@ -135,6 +137,60 @@ def lookup_group(
         entry.get("values", {})
         for entry in response.json().get("entries", [])
     ]
+
+
+def lookup_group(
+    base_url: str,
+    token: str,
+    key: GroupKey,
+    verify_ssl: bool,
+) -> List[Dict]:
+    """Exact company / organization / group match. Read-only."""
+
+    return _query(base_url, token, build_qualification(*key), verify_ssl)
+
+
+def similar_name_qualifications(group: str) -> List[str]:
+    """
+    Group-name-only searches used when the exact triple is not found:
+    the full name, then its last word, anywhere in the name and in any
+    company or organization.
+    """
+
+    terms = [group.strip()]
+    words = group.split()
+    if len(words) > 1 and len(words[-1]) > 2:
+        terms.append(words[-1])
+
+    return [
+        f"'{GROUP_FIELD}' LIKE {_quote_value('%' + term + '%')}"
+        for term in terms
+    ]
+
+
+def find_similar_groups(
+    base_url: str,
+    token: str,
+    group: str,
+    verify_ssl: bool,
+) -> List[Dict]:
+    """Candidates for a group that did not match exactly. Read-only."""
+
+    seen = set()
+    candidates = []
+
+    for qualification in similar_name_qualifications(group):
+        for values in _query(base_url, token, qualification, verify_ssl):
+            ident = (
+                values.get("Support Group ID")
+                or values.get("Request ID")
+                or describe_match(values)
+            )
+            if ident not in seen:
+                seen.add(ident)
+                candidates.append(values)
+
+    return candidates
 
 
 def describe_match(values: Dict) -> str:
@@ -253,6 +309,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             elif outcome == "NOT FOUND":
                 failures += 1
                 print("  NOT FOUND  no CTM:Support Group record matches")
+                try:
+                    candidates = find_similar_groups(
+                        settings.helix_base_url,
+                        token,
+                        key[2],
+                        settings.helix_verify_ssl,
+                    )
+                except RuntimeError as exc:
+                    print(f"             similar-name search failed: {exc}")
+                else:
+                    if candidates:
+                        print("             Groups with a similar name:")
+                        for values in candidates:
+                            print(f"               {describe_match(values)}")
+                    else:
+                        print("             No group with a similar name.")
             else:
                 failures += 1
                 label = (
