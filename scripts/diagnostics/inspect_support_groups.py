@@ -14,7 +14,7 @@ Group ID (SGP...). Nothing is created or modified.
     python -m scripts.diagnostics.inspect_support_groups
     python -m scripts.diagnostics.inspect_support_groups --matrix PATH
 
-Exit status: 0 when every group resolves to exactly one record, 1
+Exit status: 0 when every group resolves to exactly one Enabled record, 1
 otherwise, 2 when the matrix cannot be loaded.
 """
 
@@ -146,6 +146,32 @@ def describe_match(values: Dict) -> str:
     return ", ".join(parts) or "(no report fields returned)"
 
 
+def is_enabled(values: Dict) -> bool:
+    """Status reads 'Enabled' (or the enum value 1)."""
+
+    status = values.get("Status")
+    return status == 1 or str(status).strip().lower() in ("enabled", "1")
+
+
+def classify_matches(matches: List[Dict]) -> str:
+    """
+    OK only when exactly one matching record is enabled. Disabled
+    records sharing the same names are ignored; if none is enabled the
+    route cannot be used.
+    """
+
+    if not matches:
+        return "NOT FOUND"
+
+    enabled = [m for m in matches if is_enabled(m)]
+
+    if len(enabled) == 1:
+        return "OK"
+    if not enabled:
+        return "NOT ENABLED"
+    return "MULTIPLE"
+
+
 # =====================================================================
 # MAIN
 # =====================================================================
@@ -216,14 +242,25 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print()
                 continue
 
-            if len(matches) == 1:
-                print(f"  OK       {describe_match(matches[0])}")
-            elif not matches:
+            outcome = classify_matches(matches)
+
+            if outcome == "OK":
+                enabled = next(m for m in matches if is_enabled(m))
+                print(f"  OK       {describe_match(enabled)}")
+                ignored = len(matches) - 1
+                if ignored:
+                    print(f"           ({ignored} non-enabled record(s) ignored)")
+            elif outcome == "NOT FOUND":
                 failures += 1
                 print("  NOT FOUND  no CTM:Support Group record matches")
             else:
                 failures += 1
-                print(f"  MULTIPLE  {len(matches)} records match:")
+                label = (
+                    "no matching record is Enabled"
+                    if outcome == "NOT ENABLED"
+                    else "more than one Enabled record matches"
+                )
+                print(f"  {outcome}  {label}:")
                 for values in matches:
                     print(f"             {describe_match(values)}")
             print()
@@ -237,11 +274,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print(
         f"{len(groups) - failures} of {len(groups)} groups resolved to "
-        "exactly one record."
-    )
-    print(
-        "Also check each OK group's Status is Enabled before routing "
-        "live tasks to it."
+        "exactly one Enabled record."
     )
 
     return 0 if failures == 0 else 1

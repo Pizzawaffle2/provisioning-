@@ -93,6 +93,19 @@ def test_lookup_group_raises_on_http_error(monkeypatch):
         raise AssertionError("expected RuntimeError")
 
 
+def test_classify_matches_requires_exactly_one_enabled_record():
+    enabled = {"Status": "Enabled"}
+    offline = {"Status": "Offline"}
+
+    assert groups_mod.classify_matches([]) == "NOT FOUND"
+    assert groups_mod.classify_matches([enabled]) == "OK"
+    assert groups_mod.classify_matches([{"Status": 1}]) == "OK"
+    assert groups_mod.classify_matches([offline]) == "NOT ENABLED"
+    assert groups_mod.classify_matches([{}]) == "NOT ENABLED"
+    assert groups_mod.classify_matches([enabled, offline]) == "OK"
+    assert groups_mod.classify_matches([enabled, enabled]) == "MULTIPLE"
+
+
 def test_matching_fields_ignores_case_whitespace_and_non_strings():
     values = {
         "Assignee Login ID": "RearickM ",
