@@ -30,12 +30,28 @@ plans. Record every CRQ and TAS created.
 2. **Queue tasks routed to groups other than MCS Security Operations.**
    Only MCS Security Operations has been proven. For each distinct
    company / organization / group in the matrix, confirm Helix accepts
-   it and resolves an Assignee Group ID.
+   it and resolves an Assignee Group ID. Start read-only with
+   `python -m scripts.diagnostics.inspect_support_groups`, which looks
+   every matrix group up on CTM:Support Group without creating tickets
+   in other teams' queues.
+   *Result 2026-09-29:* 11 of 13 groups found Enabled. The other two
+   exist, Enabled, under a different organization than the matrix
+   gave: CIS Enterprise Monitoring is under CTO (SGP000000000392),
+   MiSAP Keylight under CIP (SGP000000009814). Correct the matrix and
+   re-run to confirm 13 of 13.
 3. **Person-assigned tasks.** The TMS:Task individual-assignee field
    names are not known. Identify them (read-only inspection of TMS:Task
-   first), set `TMS_ASSIGNEE_NAME_FIELD` and `TMS_ASSIGNEE_LOGIN_FIELD`,
+   first: assign a task to a person by hand in Smart IT, then run
+   `python -m scripts.diagnostics.inspect_tms_task_fields TAS... --login
+   <login> --name "<full name>"`), set `TMS_ASSIGNEE_NAME_FIELD` and `TMS_ASSIGNEE_LOGIN_FIELD`,
    then create one person-assigned task and confirm the assignee
    resolves. Until then the planner blocks every person-assigned row.
+   *Result 2026-09-29:* name field `Assignee`, login field
+   `Assigned To`. Live task TAS000008806608 (CRQ000001220571) was
+   created with both set; Helix resolved `Assignee Id` /
+   `Assigned To ID` to the Person ID and kept the MCS Security
+   Operations group. (`Assignee Id` holds the Person ID, not the
+   login, so it is not the login field.)
 4. **Multi-task CRQ.** One controlled onboarding request with the full
    task set. Check every TAS in Smart IT: order, sequence, notes,
    assignment, Staged status.
