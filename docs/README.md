@@ -12,6 +12,7 @@ who did. Start with the guide that matches your role.
 | A developer changing the code | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) | Development environment, conventions, how to make the common kinds of change safely, testing, releasing. |
 | A developer who needs to understand a specific module | [MODULE_REFERENCE.md](MODULE_REFERENCE.md) | The engineering behind every module under `app/` and `config/`: responsibilities, public functions, invariants, failure behaviour, tests, and how to change each one. |
 | Anyone running a script | [SCRIPTS_REFERENCE.md](SCRIPTS_REFERENCE.md) | Every script in the repository (`wsgi.py`, the CLI, `scripts/`, `scripts/diagnostics/`): what it does, step-by-step usage, how to read its output, how to maintain, extend and fix it. |
+| Deploying in containers with Entra ID sign-in | [../deploy/podman/README.md](../deploy/podman/README.md) | Containerfile, compose file, oauth2-proxy, step-by-step Entra Enterprise App registration, operating and troubleshooting. |
 | Maintaining the lifecycle workbook | [MATRIX_SCHEMA.md](MATRIX_SCHEMA.md) | The exact workbook format the application reads. |
 | Validating against production Helix | [LIVE_TEST_CHECKLIST.md](LIVE_TEST_CHECKLIST.md) | Which live behaviours have been proven, with the identifiers used, and which have not. |
 

@@ -18,3 +18,5 @@ var/
 # Office lock files and editor artifacts
 ~$*.xlsx
 .DS_Store
+deploy/podman/*.env
+deploy/podman/tls/*.pem
