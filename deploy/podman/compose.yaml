@@ -34,7 +34,9 @@ services:
     restart: unless-stopped
 
   auth:
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    # The entra-id provider needs v7.8.0 or newer. Pin a current
+    # stable release and keep it updated (it is the security edge).
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
     env_file: oauth2-proxy.env
     environment:
       OAUTH2_PROXY_PROVIDER: entra-id
@@ -55,7 +57,12 @@ services:
     volumes:
       - ./tls:/etc/oauth2-proxy/tls:ro,Z
     ports:
-      - "443:8443"
+      # Rootless Podman cannot bind ports below 1024 by default. Either
+      # allow it (sysctl net.ipv4.ip_unprivileged_port_start=443), run
+      # the stack as root, or set PUBLISHED_PORT=8443 in a .env file
+      # next to this compose file and include :8443 in the redirect
+      # URL. See README.md, "Prerequisites".
+      - "${PUBLISHED_PORT:-443}:8443"
     networks:
       - internal
     depends_on:

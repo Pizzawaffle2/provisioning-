@@ -24,6 +24,19 @@ it a forged identity header.
 
 - A host on the internal network with Podman 4 or newer (or Docker)
   and the `compose` provider (`podman compose` or `podman-compose`).
+- A decision about how the stack binds port 443. Rootless Podman cannot
+  publish ports below 1024 on a default Linux host. Pick one:
+  1. **Run the stack as root** (a system service), which can bind 443.
+  2. **Allow unprivileged binding** and stay rootless:
+     `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443`, made
+     permanent in `/etc/sysctl.d/90-podman-443.conf`.
+  3. **Publish a high port instead:** create `deploy/podman/.env`
+     containing `PUBLISHED_PORT=8443`, use
+     `https://provisioning.example.michigan.gov:8443` everywhere a URL
+     appears below (including the Entra redirect URI), or put the
+     organization's load balancer in front on 443.
+- oauth2-proxy **v7.8.0 or newer** (the compose file pins a current
+  stable release); older versions do not have the `entra-id` provider.
 - A DNS name for the service, for example
   `provisioning.example.michigan.gov`, pointing at the host.
 - An HTTPS certificate for that name (internal CA is fine).
@@ -75,10 +88,11 @@ Two layers; use both.
    registration, **Token configuration → Add groups claim → Security
    groups**, with **Group ID** as the claim value for ID tokens. Then
    set `OAUTH2_PROXY_ALLOWED_GROUPS` to the group's Object ID in
-   `oauth2-proxy.env`. (If users belong to more than about 200 groups,
-   Entra omits the claim and oauth2-proxy falls back to Microsoft
-   Graph, which needs the `GroupMember.Read.All` permission; most
-   deployments do not hit this.)
+   `oauth2-proxy.env`. (If a user belongs to more than 200 groups,
+   Entra omits the claim and oauth2-proxy fetches the list from
+   Microsoft Graph instead; that needs the delegated `User.Read`
+   permission from step 3, which the default registration already has.
+   Without it such a user signs in with no groups and is refused.)
 
 Remember that signing in only grants access to the pages. Executing in
 live mode additionally requires the user's UPN to be in
@@ -182,3 +196,6 @@ username in the top-right corner.
 | App shows "not authorized" with the right person | `AUTHORIZED_OPERATORS` holds a short login instead of the UPN shown top right. |
 | Browser loop between proxy and Entra | Cookie not set: certificate not trusted, hostname mismatch, or `OAUTH2_PROXY_COOKIE_SECRET` is not valid base64 of 16/24/32 bytes. |
 | `app` container unhealthy | `podman compose logs app`: usually a `SettingsError` (missing `SECRET_KEY`, bad path) or the workbook mount is missing. |
+| `auth` fails: `bind: permission denied` on port 443 | Rootless Podman cannot bind ports below 1024. Apply one of the three options under *Prerequisites*. |
+| `auth` fails at startup with a TLS / `permission denied` reading the key | The certificate files are not readable by UID 65532; see `tls/README.md`. |
+| `auth` fails: unknown provider `entra-id` | The image is older than v7.8.0; use the pinned version from the compose file. |
