@@ -78,6 +78,20 @@ user from the install directory; it loads `.env` the same way.
 
 ## 4. Deployment behind the SSO proxy
 
+There are two supported ways to run the service. Both put an
+authenticating reverse proxy in front of Gunicorn; the application
+never handles passwords itself.
+
+- **Containers with Microsoft Entra ID sign-in (recommended when you
+  have Entra).** `deploy/podman/` holds a Containerfile, a compose file
+  and a step-by-step guide: oauth2-proxy signs users in with an Entra
+  Enterprise App and passes the verified username to the app. See
+  [deploy/podman/README.md](../deploy/podman/README.md). Sections 5 to
+  11 of this guide still apply; where they say "restart the unit", use
+  `podman compose up -d app`.
+- **Gunicorn under systemd behind your existing SSO proxy**, described
+  in the rest of this section.
+
 ### Process
 
 A systemd unit is the simplest reliable supervisor:

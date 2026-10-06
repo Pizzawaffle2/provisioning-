@@ -1,0 +1,69 @@
+# MiSOC Provisioning behind Microsoft Entra ID sign-in.
+#
+#   cd deploy/podman
+#   cp app.env.example app.env && cp oauth2-proxy.env.example oauth2-proxy.env
+#   # edit both, place tls/fullchain.pem and tls/privkey.pem
+#   podman compose up -d
+#
+# Two containers:
+#   auth  oauth2-proxy: terminates TLS, signs users in with Entra ID
+#         (OpenID Connect), and forwards each request to the app with
+#         the verified username in X-Forwarded-Preferred-Username.
+#   app   the Flask application under Gunicorn. It has no published
+#         port; only the auth container can reach it on the internal
+#         network, so the identity header cannot be spoofed.
+#
+# See README.md in this directory for the Entra registration steps.
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Containerfile
+    image: localhost/misoc-provisioning:latest
+    env_file: app.env
+    environment:
+      # The username header oauth2-proxy sets. Do not change unless
+      # you change the proxy configuration to match.
+      OPERATOR_IDENTITY_HEADER: X-Forwarded-Preferred-Username
+    volumes:
+      - ../../config/misoc_lifecycle_matrix.xlsx:/app/config/misoc_lifecycle_matrix.xlsx:ro,Z
+      - executions:/data/executions:Z
+    networks:
+      - internal
+    restart: unless-stopped
+
+  auth:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    env_file: oauth2-proxy.env
+    environment:
+      OAUTH2_PROXY_PROVIDER: entra-id
+      OAUTH2_PROXY_UPSTREAMS: http://app:8000/
+      OAUTH2_PROXY_HTTPS_ADDRESS: ":8443"
+      OAUTH2_PROXY_TLS_CERT_FILE: /etc/oauth2-proxy/tls/fullchain.pem
+      OAUTH2_PROXY_TLS_KEY_FILE: /etc/oauth2-proxy/tls/privkey.pem
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_COOKIE_EXPIRE: 8h
+      OAUTH2_PROXY_COOKIE_REFRESH: 1h
+      OAUTH2_PROXY_PASS_USER_HEADERS: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "false"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      # The load balancer may read the health endpoint without signing in.
+      OAUTH2_PROXY_SKIP_AUTH_ROUTES: "GET=^/healthz$"
+      OAUTH2_PROXY_PROXY_PREFIX: /oauth2
+    volumes:
+      - ./tls:/etc/oauth2-proxy/tls:ro,Z
+    ports:
+      - "443:8443"
+    networks:
+      - internal
+    depends_on:
+      - app
+    restart: unless-stopped
+
+networks:
+  internal:
+
+volumes:
+  executions:

@@ -101,6 +101,8 @@ tests/                       offline test suite (no network)
 docs/MATRIX_SCHEMA.md        workbook format
 docs/LIVE_TEST_CHECKLIST.md  what still needs live validation
 wsgi.py                      Gunicorn / Flask entry point
+Containerfile                application image (see deploy/podman/)
+deploy/podman/               compose file + Entra ID sign-in via oauth2-proxy
 ```
 
 Rules the code enforces, which must not be relaxed:
@@ -311,6 +313,14 @@ before the first Helix call.
   employee details but never credentials.
 
 ## Production deployment
+
+Two supported shapes:
+
+- **Containers with Microsoft Entra ID sign-in:** `deploy/podman/`
+  (Containerfile, compose file, oauth2-proxy as the authentication
+  edge, and a guide to registering the Entra Enterprise App). See
+  `deploy/podman/README.md`.
+- **Gunicorn under systemd behind your own SSO reverse proxy**, below.
 
 Components: Gunicorn running `wsgi:app`, the organization's HTTPS
 reverse proxy with SSO in front of it, the workbook on disk, and a
