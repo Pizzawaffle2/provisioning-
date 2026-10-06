@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.models.provisioning_task import PersonAssignment, QueueAssignment
 from app.services import provisioning
 from app.services.provisioning import (

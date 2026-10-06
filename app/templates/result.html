@@ -1,51 +1,122 @@
 {% extends "base.html" %}
-{% block title %}Result - MiSOC Provisioning{% endblock %}
+{% from "_steps.html" import steps %}
+{% block title %}{{ meta.headline }} - MiSOC Provisioning{% endblock %}
 {% block content %}
+{{ steps(3) }}
 {% set status = result.status.value %}
-<h1>
-  {% if status == 'succeeded' %}<span class="pass">Provisioning successful</span>
-  {% elif status == 'in_progress' %}<span class="fail">Provisioning did not finish</span>
-  {% elif status == 'partial' %}<span class="fail">Provisioning partially completed</span>
-  {% else %}<span class="fail">Provisioning failed</span>{% endif %}
-</h1>
+
+<section class="hero hero-{{ meta.tone }}" role="status">
+  <p class="eyebrow">{{ 'Simulated result' if result.backend == 'fake' else 'Execution result' }}</p>
+  <h1>{{ meta.headline }}</h1>
+  <p class="lead">
+    {{ result.lifecycle|lifecycle_name }} for <strong>{{ result.user_full_name }}</strong>:
+    {{ result.succeeded|length }} of {{ result.tasks|length }} task{{ '' if result.tasks|length == 1 else 's' }} created
+    {% if result.crq_number %}under <strong>{{ result.crq_number }}</strong>{% else %}(no Change Request was created){% endif %}.
+  </p>
+</section>
 
 {% if result.backend == 'fake' %}
-<p class="notice">Fake backend: these identifiers are simulated. Nothing was created in Helix.</p>
+<div class="notice notice-info">
+  <strong>Offline simulation.</strong> The identifiers below are placeholders. Nothing was created in Helix.
+</div>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>Identifiers</h2>
+    <dl class="pairs">
+      <dt>Change Request</dt>
+      <dd>{% if result.crq_number %}<code class="id">{{ result.crq_number }}</code>{% else %}<span class="text-muted">Not created</span>{% endif %}</dd>
+      <dt>Tasks created</dt>
+      <dd>
+        {% if result.succeeded %}
+          <ul class="id-list">{% for t in result.succeeded %}<li><code class="id">{{ t.task_id }}</code> <span class="hint">{{ t.task_name }}</span></li>{% endfor %}</ul>
+        {% else %}<span class="text-muted">None</span>{% endif %}
+      </dd>
+    </dl>
+    <details class="technical">
+      <summary>Plain-text summary for tickets or email</summary>
+      <pre>{{ summary }}</pre>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>What to do next</h2>
+    {% if status == 'succeeded' %}
+      <p>All tasks were created. Open <strong>{{ result.crq_number }}</strong> in Helix to review the tasks and move the Change Request out of Draft.</p>
+    {% elif status == 'partial' %}
+      <p class="text-danger"><strong>Do not resubmit this request.</strong> The Change Request and the tasks listed exist in Helix.</p>
+      <ol class="plain-list numbered">
+        <li>Open <strong>{{ result.crq_number }}</strong> in Helix.</li>
+        <li>Check the failed task's error below and create it manually if appropriate.</li>
+        <li>Create the tasks marked <em>not attempted</em> manually against the same Change Request.</li>
+      </ol>
+    {% elif status == 'crq_failed' %}
+      {% if result.crq_number %}
+        <p class="text-danger"><strong>Do not resubmit.</strong> Change Request <strong>{{ result.crq_number }}</strong> exists in Helix but its details could not be read back, so no tasks were created. Open it in Helix and add the tasks manually, or resolve the problem and preview a new request only after confirming the CRQ should be duplicated.</p>
+      {% else %}
+        <p>No Change Request was created, so nothing exists in Helix for this request. Resolve the error below, then preview and execute again.</p>
+      {% endif %}
+    {% else %}
+      <p class="text-danger"><strong>Do not resubmit yet.</strong> This execution started at {{ result.started_at|timestamp }} and has not recorded a finish. It may still be running, or the server stopped mid-run. Refresh in a minute; if it stays unfinished, check Helix for the identifiers listed before doing anything else.</p>
+    {% endif %}
+
+    <dl class="pairs compact">
+      <dt>Started</dt><dd>{{ result.started_at|timestamp }}</dd>
+      <dt>Finished</dt><dd>{{ result.finished_at|timestamp or '—' }}</dd>
+      {% if result.operator %}<dt>Operator</dt><dd>{{ result.operator }}</dd>{% endif %}
+      <dt>Backend</dt><dd>{{ 'Production Helix' if result.backend == 'helix' else 'Offline simulator' if result.backend == 'fake' else result.backend }}</dd>
+      <dt>Record</dt><dd><code>{{ result.execution_id }}</code></dd>
+    </dl>
+  </section>
+</div>
+
+{% if result.crq_error or result.execution_error %}
+<section class="card card-danger">
+  <h2>Errors</h2>
+  {% if result.crq_error %}
+    <p><strong>Change Request:</strong> {{ result.crq_error.split('\n')[0] }}</p>
+    {% if '\n' in result.crq_error %}<details class="technical"><summary>Technical details</summary><pre>{{ result.crq_error }}</pre></details>{% endif %}
+  {% endif %}
+  {% if result.execution_error %}
+    <p><strong>Execution:</strong> {{ result.execution_error.split('\n')[0] }}</p>
+    {% if '\n' in result.execution_error %}<details class="technical"><summary>Technical details</summary><pre>{{ result.execution_error }}</pre></details>{% endif %}
+  {% endif %}
+</section>
 {% endif %}
 
 <section class="card">
-  <dl class="pairs">
-    <dt>User</dt><dd>{{ result.user_full_name }}</dd>
-    <dt>Lifecycle</dt><dd>{{ result.lifecycle }}</dd>
-    <dt>CRQ</dt><dd>{{ result.crq_number or '-' }}</dd>
-    <dt>Tasks created</dt><dd>{{ result.succeeded|length }} / {{ result.tasks|length }}</dd>
-    <dt>Failures</dt><dd>{{ result.failed|length or 'None' }}</dd>
-    {% if result.operator %}<dt>Operator</dt><dd>{{ result.operator }}</dd>{% endif %}
-    <dt>Execution ID</dt><dd><code>{{ result.execution_id }}</code></dd>
-  </dl>
-  {% if result.crq_error %}<p class="error">{{ result.crq_error }}</p>{% endif %}
-  {% if result.execution_error %}<p class="error">{{ result.execution_error }}</p>{% endif %}
-  {% if status == 'in_progress' %}<p class="error">This execution started at {{ result.started_at }} and has no finish time. It may still be running, or the process stopped. The CRQ and tasks listed were created; check Helix before doing anything else.</p>{% endif %}
+  <h2>Tasks ({{ result.tasks|length }})</h2>
+  <div class="table-wrap">
+    <table class="data tasks">
+      <thead><tr><th scope="col">#</th><th scope="col">Status</th><th scope="col">Task ID</th><th scope="col">Resource</th><th scope="col">Task</th></tr></thead>
+      <tbody>
+      {% for t in result.tasks %}
+        <tr class="status-{{ t.status.value }}">
+          <td class="num">{{ t.sequence }}</td>
+          <td>
+            {% if t.status.value == 'succeeded' %}<span class="badge badge-success">Created</span>
+            {% elif t.status.value == 'failed' %}<span class="badge badge-danger">Failed</span>
+            {% else %}<span class="badge badge-neutral">Not attempted</span>{% endif %}
+          </td>
+          <td>{% if t.task_id %}<code class="id">{{ t.task_id }}</code>{% else %}&mdash;{% endif %}</td>
+          <td><code>{{ t.resource_key }}</code></td>
+          <td>
+            {{ t.task_name }}
+            {% if t.error %}
+              <p class="text-danger issue">{{ t.error.split('\n')[0] }}</p>
+              {% if '\n' in t.error %}<details class="technical"><summary>Technical details</summary><pre>{{ t.error }}</pre></details>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 
-<section class="card">
-  <table class="tasks">
-    <thead><tr><th>#</th><th>Status</th><th>TAS</th><th>Resource</th><th>Task</th></tr></thead>
-    <tbody>
-    {% for t in result.tasks %}
-      <tr class="status-{{ t.status.value }}">
-        <td>{{ '%03d' % t.sequence }}</td>
-        <td>{{ t.status.value.replace('_', ' ') }}</td>
-        <td>{{ t.task_id or '' }}</td>
-        <td><code>{{ t.resource_key }}</code></td>
-        <td>{{ t.task_name }}{% if t.error %}<div class="error">{{ t.error }}</div>{% endif %}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
-
-{% if result.failed or result.not_attempted or status == 'in_progress' %}
-<p class="error">Do not resubmit this request. The CRQ and tasks listed above already exist; remaining tasks must be completed deliberately against {{ result.crq_number or 'the CRQ' }}.</p>
-{% endif %}
+<div class="actions">
+  <a class="button" href="{{ url_for('provision') }}">Start another request</a>
+  <a class="button button-secondary" href="{{ url_for('history') }}">View history</a>
+</div>
 {% endblock %}

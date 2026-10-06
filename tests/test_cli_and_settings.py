@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from app.cli.plan import main
@@ -107,3 +105,32 @@ def test_log_event_redacts_sensitive_fields(caplog):
     assert "jwt" not in message
     assert "crq=CRQ1" in message
     assert 'note="two words"' in message
+
+
+def test_settings_trusted_proxies_and_person_fields():
+    settings = Settings.from_env({
+        "TRUSTED_PROXY_IPS": "10.0.0.1, 10.0.0.2,",
+        "TMS_ASSIGNEE_NAME_FIELD": "Assignee",
+        "TMS_ASSIGNEE_LOGIN_FIELD": "Assigned To",
+        "HELIX_BASE_URL": "https://helix.example/",
+    })
+    assert settings.trusted_proxy_ips == frozenset({"10.0.0.1", "10.0.0.2"})
+    assert settings.person_assignment_fields.name_field == "Assignee"
+    assert settings.person_assignment_fields.login_field == "Assigned To"
+    assert settings.helix_base_url == "https://helix.example"
+    assert Settings.from_env({}).person_assignment_fields is None
+    assert Settings.from_env({}).mode_label == "offline"
+
+
+def test_production_refuses_unsafe_configuration():
+    base = {"APP_ENV": "production", "SECRET_KEY": "x"}
+    with pytest.raises(RuntimeError, match="FLASK_DEBUG"):
+        Settings.from_env(dict(base, FLASK_DEBUG="1"))
+    with pytest.raises(RuntimeError, match="HELIX_VERIFY_SSL"):
+        Settings.from_env(
+            dict(base, HELIX_ENABLED="true", HELIX_VERIFY_SSL="false")
+        )
+    # Disabled TLS verification is tolerated only when Helix is off.
+    assert not Settings.from_env(
+        dict(base, HELIX_VERIFY_SSL="false")
+    ).helix_verify_ssl

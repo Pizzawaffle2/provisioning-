@@ -215,11 +215,14 @@ def test_progress_checkpoints_before_and_during_writes(plan):
 
     # First checkpoint happens before any Helix call.
     assert snapshots[0] == ([], None, [None] * 5)
-    # Then after the CRQ, after each created task, and after the failure.
-    assert snapshots[1][1] == "CRQ000000000001"
-    assert snapshots[2][2][:1] == ["TAS000000000001"]
-    assert snapshots[3][2][:2] == ["TAS000000000001", "TAS000000000002"]
-    assert len(snapshots) == 5
+    # The CRQ number is checkpointed as soon as it is known, before the
+    # InstanceId read-back, then again after it.
+    assert snapshots[1] == (["create_change"], "CRQ000000000001", [None] * 5)
+    assert snapshots[2][0] == ["create_change", "get_change"]
+    # Then after each created task, and after the failure.
+    assert snapshots[3][2][:1] == ["TAS000000000001"]
+    assert snapshots[4][2][:2] == ["TAS000000000001", "TAS000000000002"]
+    assert len(snapshots) == 6
 
 
 def test_failing_checkpoint_before_writes_prevents_any_write(plan):
@@ -240,7 +243,8 @@ def test_unexpected_error_mid_run_is_recorded(plan):
 
     def flaky(result):
         calls["n"] += 1
-        if calls["n"] == 4:
+        # 1 before writes, 2 CRQ number, 3 InstanceId, 4 task 1, 5 task 2
+        if calls["n"] == 5:
             raise OSError("record write failed")
 
     result = ProvisioningExecutor(client).execute(plan, on_progress=flaky)

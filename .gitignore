@@ -1,4 +1,4 @@
-# Secrets
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
@@ -11,8 +11,10 @@ __pycache__/
 venv/
 *.egg-info/
 
-# Runtime data (execution records, local matrix copies)
+# Runtime data (execution records, local matrix copies, logs)
 var/
+*.log
 
-# Office lock files
+# Office lock files and editor artifacts
 ~$*.xlsx
+.DS_Store

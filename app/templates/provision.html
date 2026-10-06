@@ -1,61 +1,127 @@
 {% extends "base.html" %}
+{% from "_steps.html" import steps %}
 {% block title %}New request - MiSOC Provisioning{% endblock %}
 {% block content %}
-<h1>New lifecycle request</h1>
+{{ steps(1) }}
+
+<div class="page-header">
+  <div>
+    <h1>New provisioning request</h1>
+    <p class="lead">Enter the employee's details and choose the lifecycle. The next step shows exactly what will be created before anything is sent.</p>
+  </div>
+</div>
 
 {% if matrix_error %}
-  <p class="error">{{ matrix_error }}</p>
+<div class="notice notice-danger" role="alert">
+  <strong>The lifecycle matrix could not be loaded.</strong> {{ matrix_error }}
+</div>
 {% else %}
-<form method="post" action="{{ url_for('preview') }}" class="card">
+
+{% if errors %}
+<div class="notice notice-danger" role="alert" id="form-errors" tabindex="-1">
+  <strong>Please correct the following before previewing:</strong>
+  <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% set lifecycle = form.get('lifecycle', 'onboard') %}
+{% set scope = form.get('scope') or ('selected' if selected else 'all') %}
+
+<form method="post" action="{{ url_for('preview') }}" class="card form" id="request-form" novalidate>
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
 
   <fieldset>
     <legend>Lifecycle</legend>
-    <label><input type="radio" name="lifecycle" value="onboard" {% if form.get('lifecycle', 'onboard') == 'onboard' %}checked{% endif %}> Onboard</label>
-    <label><input type="radio" name="lifecycle" value="offboard" {% if form.get('lifecycle') == 'offboard' %}checked{% endif %}> Offboard</label>
-  </fieldset>
-
-  <div class="grid">
-    <label>First name <input name="first_name" required value="{{ form.get('first_name', '') }}"></label>
-    <label>Last name <input name="last_name" required value="{{ form.get('last_name', '') }}"></label>
-    <label>Username <input name="username" required value="{{ form.get('username', '') }}"></label>
-    <label>Email <input name="email" type="email" required value="{{ form.get('email', '') }}"></label>
-    <label>Manager <input name="manager_name" required value="{{ form.get('manager_name', '') }}"></label>
-  </div>
-
-  <fieldset>
-    <legend>Resources</legend>
-    <p class="hint">Leave all unchecked to include every resource for the lifecycle. Rows marked "always" in the matrix are included regardless.</p>
-    <div class="resources">
-    {% for r in resources %}
-      <label class="resource" data-lifecycles="{{ r.lifecycles|join(' ') }}">
-        <input type="checkbox" name="tools" value="{{ r.key }}" {% if r.key in selected %}checked{% endif %}>
-        {{ r.name }} <code>{{ r.key }}</code>
+    <p class="hint">Onboarding and offboarding use separate task lists from the matrix.</p>
+    <div class="choice-grid">
+      <label class="choice">
+        <input type="radio" name="lifecycle" value="onboard" {% if lifecycle == 'onboard' %}checked{% endif %}>
+        <span class="choice-body">
+          <span class="choice-title">Onboarding</span>
+          <span class="choice-text">Provision accounts, access and equipment for a new MiSOC team member.</span>
+        </span>
       </label>
-    {% endfor %}
+      <label class="choice">
+        <input type="radio" name="lifecycle" value="offboard" {% if lifecycle == 'offboard' %}checked{% endif %}>
+        <span class="choice-body">
+          <span class="choice-title">Offboarding</span>
+          <span class="choice-text">Revoke access and retrieve equipment for a departing team member.</span>
+        </span>
+      </label>
     </div>
   </fieldset>
 
-  <label>Notes <textarea name="notes" rows="3">{{ form.get('notes', '') }}</textarea></label>
+  <fieldset>
+    <legend>Employee</legend>
+    <div class="field-grid">
+      <div class="field">
+        <label for="first_name">First name</label>
+        <input id="first_name" name="first_name" required autocomplete="off" maxlength="{{ field_limits.first_name }}" value="{{ form.get('first_name', '') }}">
+      </div>
+      <div class="field">
+        <label for="last_name">Last name</label>
+        <input id="last_name" name="last_name" required autocomplete="off" maxlength="{{ field_limits.last_name }}" value="{{ form.get('last_name', '') }}">
+      </div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" required autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="{{ field_limits.username }}" aria-describedby="username-hint" value="{{ form.get('username', '') }}">
+        <p class="hint" id="username-hint">Network login, for example <code>doej</code>. No spaces.</p>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required autocomplete="off" spellcheck="false" maxlength="{{ field_limits.email }}" value="{{ form.get('email', '') }}">
+      </div>
+      <div class="field field-wide">
+        <label for="manager_name">Manager</label>
+        <input id="manager_name" name="manager_name" required autocomplete="off" maxlength="{{ field_limits.manager_name }}" aria-describedby="manager-hint" value="{{ form.get('manager_name', '') }}">
+        <p class="hint" id="manager-hint">Full name of the employee's manager. Recorded on the Change Request and every task.</p>
+      </div>
+    </div>
+  </fieldset>
 
-  <button type="submit">Preview plan</button>
+  <fieldset id="resources-fieldset">
+    <legend>Resources</legend>
+    <div class="choice-stack">
+      <label class="choice choice-inline">
+        <input type="radio" name="scope" value="all" {% if scope == 'all' %}checked{% endif %}>
+        <span class="choice-body">
+          <span class="choice-title">All applicable tasks <span class="hint">(recommended)</span></span>
+          <span class="choice-text">Every enabled task for the chosen lifecycle.</span>
+        </span>
+      </label>
+      <label class="choice choice-inline">
+        <input type="radio" name="scope" value="selected" {% if scope == 'selected' %}checked{% endif %}>
+        <span class="choice-body">
+          <span class="choice-title">Only selected resources</span>
+          <span class="choice-text">Pick specific systems. Tasks the matrix marks as always required are still included.</span>
+        </span>
+      </label>
+    </div>
+
+    <div class="resource-picker" id="resource-picker" data-scope="{{ scope }}">
+      <p class="hint resource-count" aria-live="polite" id="resource-count"></p>
+      <div class="resource-grid">
+      {% for r in resources %}
+        <label class="resource" data-lifecycles="{{ r.lifecycles|join(' ') }}">
+          <input type="checkbox" name="tools" value="{{ r.key }}" {% if r.key in selected %}checked{% endif %}>
+          <span>{{ r.name }} <code>{{ r.key }}</code></span>
+        </label>
+      {% endfor %}
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <label for="notes">Notes <span class="hint">(optional)</span></label>
+    <textarea id="notes" name="notes" rows="3" maxlength="{{ field_limits.notes }}" aria-describedby="notes-hint">{{ form.get('notes', '') }}</textarea>
+    <p class="hint" id="notes-hint">Added to the Change Request description and to every task. Visible to everyone who works the tasks.</p>
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="button button-large">Preview plan</button>
+    <a class="button button-secondary" href="{{ url_for('index') }}">Cancel</a>
+    <span class="hint">Nothing is sent to Helix at this step.</span>
+  </div>
 </form>
-<script>
-  (function () {
-    function sync() {
-      var chosen = document.querySelector('input[name="lifecycle"]:checked');
-      var lc = chosen ? chosen.value : '';
-      document.querySelectorAll('.resource').forEach(function (el) {
-        var ok = el.dataset.lifecycles.split(' ').indexOf(lc) !== -1;
-        el.style.display = ok ? '' : 'none';
-        if (!ok) { el.querySelector('input').checked = false; }
-      });
-    }
-    document.querySelectorAll('input[name="lifecycle"]').forEach(function (el) {
-      el.addEventListener('change', sync);
-    });
-    sync();
-  })();
-</script>
 {% endif %}
 {% endblock %}

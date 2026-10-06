@@ -3,23 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}MiSOC Provisioning{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="{{ 'mode-live' if helix_enabled else 'mode-offline' }}">
+  <a class="skip-link" href="#main">Skip to main content</a>
+
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">MiSOC Provisioning</a>
-    <nav><a href="{{ url_for('provision') }}">New request</a></nav>
-    {% if operator %}<span class="hint-light">{{ operator }}</span>{% endif %}
-    {% if helix_enabled %}
-      <span class="mode mode-live">LIVE HELIX</span>
-    {% else %}
-      <span class="mode mode-fake">OFFLINE / FAKE HELIX</span>
-    {% endif %}
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}">
+        <span class="brand-mark" aria-hidden="true"></span>
+        MiSOC Provisioning
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Home</a>
+        <a href="{{ url_for('provision') }}" {% if request.endpoint in ('provision', 'preview') %}aria-current="page"{% endif %}>New request</a>
+        <a href="{{ url_for('history') }}" {% if request.endpoint in ('history', 'result') %}aria-current="page"{% endif %}>History</a>
+      </nav>
+      <div class="topbar-meta">
+        {% if operator %}<span class="operator" title="Signed-in operator">{{ operator }}</span>{% endif %}
+        {% if helix_enabled %}
+          <span class="mode-badge mode-badge-live">Live &middot; Production Helix</span>
+        {% else %}
+          <span class="mode-badge mode-badge-offline">Offline &middot; Simulation</span>
+        {% endif %}
+      </div>
+    </div>
   </header>
-  <main>
+
+  {% if helix_enabled %}
+  <div class="mode-strip mode-strip-live" role="status">
+    <strong>Live mode.</strong> Executing a plan creates a real Change Request and real tasks in production Helix.
+  </div>
+  {% else %}
+  <div class="mode-strip mode-strip-offline" role="status">
+    <strong>Offline mode.</strong> Plans run against a built-in simulator. Nothing is written to Helix.
+  </div>
+  {% endif %}
+
+  <main id="main" class="container">
     {% block content %}{% endblock %}
   </main>
+
+  <footer class="footer">
+    <span>MiSOC Provisioning</span>
+    <span>{{ 'Live' if helix_enabled else 'Offline' }} mode &middot; {{ app_env }}</span>
+  </footer>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

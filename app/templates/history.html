@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}History - MiSOC Provisioning{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Execution history</h1>
+    <p class="lead">Every execution, with the Change Request and task identifiers it created. Records are kept on the server; nothing here is read from Helix.</p>
+  </div>
+  <a class="button" href="{{ url_for('provision') }}">Start a request</a>
+</div>
+
+<section class="card">
+  {% if records %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th scope="col">Started</th><th scope="col">Employee</th><th scope="col">Lifecycle</th><th scope="col">Status</th><th scope="col">CRQ</th><th scope="col">Tasks</th><th scope="col">Operator</th></tr>
+      </thead>
+      <tbody>
+      {% for r in records %}
+        {% set m = status_meta[r.status.value] %}
+        <tr>
+          <td><a href="{{ url_for('result', execution_id=r.execution_id) }}">{{ r.started_at|timestamp }}</a></td>
+          <td>{{ r.user_full_name }}</td>
+          <td>{{ r.lifecycle|lifecycle_name }}</td>
+          <td><span class="badge badge-{{ m.tone }}">{{ m.label }}</span>{% if r.backend == 'fake' %} <span class="badge badge-neutral">Simulated</span>{% endif %}</td>
+          <td>{% if r.crq_number %}<code>{{ r.crq_number }}</code>{% else %}&mdash;{% endif %}</td>
+          <td>{{ r.succeeded|length }} / {{ r.tasks|length }}</td>
+          <td>{{ r.operator or '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Showing the {{ records|length }} most recent execution{{ '' if records|length == 1 else 's' }}.</p>
+  {% else %}
+  <div class="empty">
+    <p><strong>No executions recorded yet.</strong></p>
+    <p class="hint">When a plan is executed its record appears here, including partial and failed runs.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

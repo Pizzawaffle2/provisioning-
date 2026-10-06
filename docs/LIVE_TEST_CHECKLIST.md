@@ -1,11 +1,12 @@
 # Live test checklist
 
-Everything here needs a person with Helix access. None of it has been
-run against the new application code. Passing mocks and fake-client
-runs do not show that any of these work in production.
+Everything here needs a person with Helix access. Passing the offline
+test suite and simulator runs does not show that any of these work in
+production; items without a recorded result are still unproven.
 
 Run with `HELIX_ENABLED=true`, a clearly labelled test user, and small
-plans. Record every CRQ and TAS created.
+plans. Record every CRQ and TAS created. Every execution is also kept
+under `EXECUTION_STORE_DIR` and shown on the History page.
 
 ## Before the first live run
 
@@ -70,8 +71,16 @@ plans. Record every CRQ and TAS created.
    the longest real TaskName and Notes from the matrix are accepted.
 10. **Operator identity.** Put the app behind the internal SSO /
     reverse proxy, confirm it sets `REMOTE_USER` or the configured
-    header, confirm it strips any client-supplied copy of that header,
-    and set `AUTHORIZED_OPERATORS`. Confirm an unlisted user is refused.
-11. **Deployment.** Gunicorn behind the internal DNS name,
+    header, confirm it strips any client-supplied copy of that header
+    (or set `TRUSTED_PROXY_IPS`), and set `AUTHORIZED_OPERATORS`.
+    Confirm an unlisted user sees "not authorized" on the preview and
+    gets a 403 on execute, and that the operator name appears on the
+    result page and in the execution record.
+11. **Deployment.** Gunicorn behind the internal DNS name over HTTPS,
     `APP_ENV=production`, a real `SECRET_KEY`, `HELIX_VERIFY_SSL=true`,
-    and the execution-record directory on persistent storage.
+    and the execution-record directory on persistent storage shared by
+    every worker. Confirm `/healthz` reports `"mode": "live"`.
+12. **Recovery information.** After item 7, confirm the result page and
+    History list the CRQ, every created TAS, the failed task's Helix
+    error, and the tasks not attempted, and that the plain-text summary
+    is complete enough to hand to someone finishing the request by hand.

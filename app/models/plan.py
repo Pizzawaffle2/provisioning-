@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.models.provisioning_task import (
     Assignment,
     AssignmentType,
