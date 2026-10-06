@@ -19,7 +19,7 @@ import string
 import uuid
 from typing import Dict, List, Optional, Set, Tuple
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.models.plan import PlannedTask, ProvisioningPlan
 from app.models.provisioning_task import (
     Assignment,
@@ -36,6 +36,29 @@ from app.services.matrix_loader import MatrixData, normalize_resource_key
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+# Upper bounds for operator-entered text. They keep the CRQ and TAS
+# fields well inside what Helix accepts and stop a stray paste from
+# becoming a 50 KB task note.
+FIELD_LIMITS = {
+    "first_name": 60,
+    "last_name": 60,
+    "username": 64,
+    "email": 254,
+    "manager_name": 100,
+    "notes": 2000,
+}
+
+FIELD_LABELS = {
+    "first_name": "First name",
+    "last_name": "Last name",
+    "username": "Username",
+    "email": "Email",
+    "manager_name": "Manager",
+    "notes": "Notes",
+}
+
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
 # Placeholders a matrix task name or note may use.
 TEMPLATE_FIELDS = (
     "full_name",
@@ -48,19 +71,33 @@ TEMPLATE_FIELDS = (
 
 
 def validate_request(request: UserRequest) -> List[str]:
+    """
+    Operator-input checks. These are the errors the form can fix on
+    the spot; matrix and routing problems are reported by the planner.
+    """
+
     errors: List[str] = []
 
     required = (
-        ("first_name", "First name"),
-        ("last_name", "Last name"),
-        ("username", "Username"),
-        ("email", "Email"),
-        ("manager_name", "Manager"),
+        "first_name", "last_name", "username", "email", "manager_name",
     )
-    for attribute, label in required:
-        value = getattr(request, attribute, "") or ""
-        if not str(value).strip():
-            errors.append(f"{label} is required.")
+    for attribute in required:
+        value = str(getattr(request, attribute, "") or "")
+        if not value.strip():
+            errors.append(f"{FIELD_LABELS[attribute]} is required.")
+
+    for attribute, limit in FIELD_LIMITS.items():
+        value = str(getattr(request, attribute, "") or "")
+        if len(value) > limit:
+            errors.append(
+                f"{FIELD_LABELS[attribute]} must be {limit} characters or "
+                f"fewer (currently {len(value)})."
+            )
+        if _CONTROL_CHARACTERS.search(value):
+            errors.append(
+                f"{FIELD_LABELS[attribute]} contains unsupported control "
+                "characters."
+            )
 
     if request.username and re.search(r"\s", request.username.strip()):
         errors.append("Username must not contain spaces.")

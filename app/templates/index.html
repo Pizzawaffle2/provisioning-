@@ -1,64 +1,152 @@
 {% extends "base.html" %}
+{% block title %}Home - MiSOC Provisioning{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<div class="page-header">
+  <div>
+    <h1>Onboarding and offboarding requests</h1>
+    <p class="lead">Turn one MiSOC lifecycle request into a Helix Change Request with a task for each applicable system, routed exactly as the lifecycle matrix defines.</p>
+  </div>
+  <a class="button button-large" href="{{ url_for('provision') }}">Start a request</a>
+</div>
 
-{% if not helix_enabled %}
-<p class="notice">Helix writes are disabled. Execution uses an in-memory fake client; no CRQ or TAS is created.</p>
+{% if helix_enabled and live_denial %}
+<div class="notice notice-warning" role="status">
+  <strong>You can preview but not execute.</strong> {{ live_denial }}
+</div>
 {% endif %}
 
+<section class="stat-grid" aria-label="Status">
+  <article class="card stat">
+    <h2 class="stat-title">Mode</h2>
+    {% if helix_enabled %}
+      <p class="stat-value text-danger">Live</p>
+      <p class="hint">Executions write to production Helix. Authorized operators only.</p>
+    {% else %}
+      <p class="stat-value text-accent">Offline</p>
+      <p class="hint">Executions use the built-in simulator. Safe for training and testing.</p>
+    {% endif %}
+  </article>
+
+  <article class="card stat">
+    <h2 class="stat-title">Lifecycle matrix</h2>
+    {% if matrix_error %}
+      <p class="stat-value text-danger">Unavailable</p>
+      <p class="hint">{{ matrix_error }}</p>
+    {% else %}
+      <dl class="pairs compact">
+        {% for name, c in counts.items() %}
+        <dt>{{ name|lifecycle_name }}</dt>
+        <dd>{{ c.enabled }} task{{ '' if c.enabled == 1 else 's' }} across {{ c.resources }} resource{{ '' if c.resources == 1 else 's' }}{% if c.rows != c.enabled %} <span class="hint">({{ c.rows - c.enabled }} disabled)</span>{% endif %}</dd>
+        {% endfor %}
+      </dl>
+      <p class="hint">Source: <code>{{ matrix.source.rsplit('/', 1)[-1] }}</code></p>
+    {% endif %}
+  </article>
+
+  <article class="card stat">
+    <h2 class="stat-title">Matrix health</h2>
+    {% if matrix_error %}
+      <p class="stat-value text-muted">&mdash;</p>
+    {% else %}
+      {% set problems = matrix.issues|length %}
+      {% set open_items = matrix.review_items|length %}
+      {% if problems == 0 and open_items == 0 %}
+        <p class="stat-value text-success">Clean</p>
+        <p class="hint">No rejected rows and no open review items.</p>
+      {% else %}
+        <p class="stat-value {{ 'text-danger' if problems else 'text-warning' }}">Needs attention</p>
+        <p class="hint">
+          {{ problems }} rejected row{{ '' if problems == 1 else 's' }} &middot;
+          {{ open_items }} open review item{{ '' if open_items == 1 else 's' }}.
+          Open items block the tasks they name until resolved in the workbook.
+        </p>
+      {% endif %}
+    {% endif %}
+  </article>
+</section>
+
 <section class="card">
-  <h2>Lifecycle matrix</h2>
-  {% if matrix_error %}
-    <p class="error">{{ matrix_error }}</p>
-  {% else %}
-    <p>Source: <code>{{ matrix.source }}</code></p>
-    <table>
-      <thead><tr><th>Lifecycle</th><th>Rows</th><th>Enabled</th><th>Resources</th></tr></thead>
+  <div class="card-header">
+    <h2>Recent executions</h2>
+    <a class="link" href="{{ url_for('history') }}">View all</a>
+  </div>
+  {% if recent %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">Started</th><th scope="col">Employee</th><th scope="col">Lifecycle</th><th scope="col">Status</th><th scope="col">CRQ</th><th scope="col">Tasks</th></tr></thead>
       <tbody>
-      {% for name, c in counts.items() %}
-        <tr><td>{{ name }}</td><td>{{ c.rows }}</td><td>{{ c.enabled }}</td><td>{{ c.resources }}</td></tr>
+      {% for r in recent %}
+        {% set m = status_meta[r.status.value] %}
+        <tr>
+          <td><a href="{{ url_for('result', execution_id=r.execution_id) }}">{{ r.started_at|timestamp }}</a></td>
+          <td>{{ r.user_full_name }}</td>
+          <td>{{ r.lifecycle|lifecycle_name }}</td>
+          <td><span class="badge badge-{{ m.tone }}">{{ m.label }}</span>{% if r.backend == 'fake' %} <span class="badge badge-neutral">Simulated</span>{% endif %}</td>
+          <td>{% if r.crq_number %}<code>{{ r.crq_number }}</code>{% else %}&mdash;{% endif %}</td>
+          <td>{{ r.succeeded|length }} / {{ r.tasks|length }}</td>
+        </tr>
       {% endfor %}
       </tbody>
     </table>
-    <p>Open review items: {{ matrix.review_items|length }} &middot; Rejected rows: {{ matrix.issues|length }}</p>
-    {% if matrix.issues %}
-      <ul class="error-list">
-      {% for issue in matrix.issues %}<li>{{ issue }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-    {% for w in matrix.warnings %}<p class="warning">{{ w }}</p>{% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <p><strong>No executions yet.</strong></p>
+    <p class="hint">Completed requests appear here with their CRQ and task identifiers.</p>
+  </div>
   {% endif %}
 </section>
 
-{% if matrix and matrix.general_review_items %}
+{% if matrix %}
 <section class="card">
-  <h2>Open review items (not tied to a task)</h2>
-  <p class="hint">Shown as warnings on every plan. Task-level review items block their task and appear in the preview.</p>
-  <table>
-    <thead><tr><th>Target</th><th>Item</th><th>Action</th></tr></thead>
-    <tbody>
-    {% for item in matrix.general_review_items %}
-      <tr><td>{{ item.target_label }}</td><td>{{ item.describe() }}</td><td>{{ item.action or '' }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="card-header">
+    <h2>Matrix details</h2>
+    <span class="hint">Maintained in the workbook, not in this application.</span>
+  </div>
+
+  {% if matrix.issues %}
+  <h3 class="text-danger">Rejected rows ({{ matrix.issues|length }})</h3>
+  <p class="hint">These rows could not be read and block their lifecycle until fixed in the workbook.</p>
+  <ul class="plain-list">
+    {% for issue in matrix.issues %}<li>{{ issue }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% for w in matrix.warnings %}<p class="notice notice-warning">{{ w }}</p>{% endfor %}
+
+  {% if matrix.review_items %}
+  <details>
+    <summary>Open review items ({{ matrix.review_items|length }})</summary>
+    <p class="hint">Items tied to a task block that task. Items about tools or the workbook appear as warnings on every plan.</p>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th scope="col">Target</th><th scope="col">Item</th><th scope="col">Action needed</th></tr></thead>
+        <tbody>
+        {% for item in matrix.review_items %}
+          <tr><td><code>{{ item.target_label }}</code></td><td>{{ item.describe() }}</td><td>{{ item.action or '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+
+  {% if matrix.tools %}
+  <details>
+    <summary>Tool owners ({{ matrix.tools|length }})</summary>
+    <p class="hint">Informational. Ownership is never used to route tasks.</p>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th scope="col">Tool</th><th scope="col">Owner</th><th scope="col">Type</th><th scope="col">Notes</th></tr></thead>
+        <tbody>
+        {% for tool in matrix.tools.values() %}
+          <tr><td>{{ tool.tool_name or tool.tool_id }} <code>{{ tool.tool_id }}</code></td><td>{{ tool.owner_name or '' }}</td><td>{{ tool.owner_type or '' }}</td><td>{{ tool.notes or '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
 </section>
 {% endif %}
-
-{% if matrix and matrix.tools %}
-<section class="card">
-  <h2>Tool owners</h2>
-  <p class="hint">Informational. Ownership is not used to route tasks.</p>
-  <table>
-    <thead><tr><th>Tool</th><th>Owner</th><th>Type</th><th>Notes</th></tr></thead>
-    <tbody>
-    {% for tool in matrix.tools.values() %}
-      <tr><td>{{ tool.tool_name or tool.tool_id }} <code>{{ tool.tool_id }}</code></td><td>{{ tool.owner_name or '' }}</td><td>{{ tool.owner_type or '' }}</td><td>{{ tool.notes or '' }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
-{% endif %}
-
-<p><a class="button" href="{{ url_for('provision') }}">Start a new request</a></p>
 {% endblock %}

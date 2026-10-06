@@ -1,98 +1,180 @@
 {% extends "base.html" %}
-{% block title %}Preview - MiSOC Provisioning{% endblock %}
+{% from "_steps.html" import steps %}
+{% block title %}Review plan - MiSOC Provisioning{% endblock %}
 {% block content %}
-<h1>Dry-run preview</h1>
-
-<section class="card">
-  <h2>Request</h2>
-  <dl class="pairs">
-    <dt>User</dt><dd>{{ plan.request.full_name }}</dd>
-    <dt>Username</dt><dd>{{ plan.request.username }}</dd>
-    <dt>Email</dt><dd>{{ plan.request.email }}</dd>
-    <dt>Manager</dt><dd>{{ plan.request.manager_name }}</dd>
-    <dt>Lifecycle</dt><dd>{{ plan.lifecycle.value if plan.lifecycle else plan.request.request_type }}</dd>
-    {% if plan.request.requested_tools %}<dt>Requested</dt><dd>{{ plan.request.requested_tools|join(', ') }}</dd>{% endif %}
-  </dl>
-</section>
-
-<section class="card">
-  <h2>Change Request</h2>
-  <dl class="pairs">
-    <dt>Description</dt><dd>{{ plan.change_description }} <span class="hint">({{ plan.change_description|length }}/100)</span></dd>
-    <dt>Change Manager</dt><dd>{{ plan.change_manager }}</dd>
-    <dt>Change Coordinator</dt><dd>{{ plan.change_coordinator }}</dd>
-    <dt>Support Group</dt><dd>{{ plan.change_support_group }}</dd>
-    <dt>Status</dt><dd>Draft</dd>
-  </dl>
-</section>
-
-<section class="card">
-  <h2>Tasks ({{ plan.task_count }})</h2>
-  <p class="hint">Queue: {{ plan.queue_assignee_count }} &middot; Person: {{ plan.named_assignee_count }}</p>
-  <table class="tasks">
-    <thead><tr><th>#</th><th>Resource</th><th>Task</th><th>Assignment</th><th>Notes</th></tr></thead>
-    <tbody>
-    {% for t in plan.tasks %}
-      <tr class="{% if t.issues %}has-issue{% endif %}">
-        <td>{{ '%03d' % t.sequence }}</td>
-        <td>{{ t.definition.display_name }}<br><code>{{ t.resource_key }}</code>
-          {% if t.definition.tool_owner %}<br><span class="hint">Owner: {{ t.definition.tool_owner }}</span>{% endif %}</td>
-        <td>{{ t.task_name }}<br><span class="hint">{{ t.definition.source_location }}</span></td>
-        <td><strong>{{ t.assignment_label }}</strong>{% if t.assignment %}<br>{{ t.assignment.describe() }}{% endif %}</td>
-        <td><pre>{{ t.notes }}</pre>
-          {% for issue in t.issues %}<div class="error">{{ issue }}</div>{% endfor %}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
-
-{% if plan.warnings %}
-<section class="card">
-  <h2>Warnings</h2>
-  <ul>{% for w in plan.warnings %}<li class="warning">{{ w }}</li>{% endfor %}</ul>
-</section>
-{% endif %}
-
-<section class="card">
-  <h2>Validation: {% if plan.is_valid %}<span class="pass">PASS</span>{% else %}<span class="fail">FAIL</span>{% endif %}</h2>
-  {% if plan.errors %}
-    <ul class="error-list">{% for e in plan.errors %}<li>{{ e }}</li>{% endfor %}</ul>
-    <p>Execution is disabled until every error is resolved in the request or the matrix.</p>
-  {% endif %}
-</section>
+{{ steps(2) }}
 
 {% macro hidden_request() %}
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  {% for name in ['lifecycle', 'first_name', 'last_name', 'username', 'email', 'manager_name', 'notes'] %}
+  {% for name in ['lifecycle', 'scope', 'first_name', 'last_name', 'username', 'email', 'manager_name', 'notes'] %}
     <input type="hidden" name="{{ name }}" value="{{ form.get(name, '') }}">
   {% endfor %}
   {% for tool in form.getlist('tools') %}<input type="hidden" name="tools" value="{{ tool }}">{% endfor %}
 {% endmacro %}
 
+{% set lifecycle_label = (plan.lifecycle.value if plan.lifecycle else plan.request.request_type)|lifecycle_name %}
+
+<div class="page-header">
+  <div>
+    <p class="eyebrow">Step 2 of 3</p>
+    <h1>Review the plan</h1>
+    <p class="lead">
+      {{ lifecycle_label }} for <strong>{{ plan.request.full_name }}</strong>:
+      one Change Request and {{ plan.task_count }} task{{ '' if plan.task_count == 1 else 's' }}.
+      {% if helix_enabled %}Confirming below creates these in production Helix.{% else %}Confirming below runs an offline simulation.{% endif %}
+    </p>
+  </div>
+  {% if plan.is_valid %}
+    <span class="badge badge-large badge-success">Ready to execute</span>
+  {% else %}
+    <span class="badge badge-large badge-danger">Blocked: {{ plan.errors|length }} error{{ '' if plan.errors|length == 1 else 's' }}</span>
+  {% endif %}
+</div>
+
+{% if plan.errors %}
+<section class="notice notice-danger" role="alert" id="plan-errors" tabindex="-1">
+  <strong>This plan cannot be executed until every item below is resolved.</strong>
+  <p class="hint">Request problems are fixed by editing the request. Matrix problems (routing, review items, rejected rows) are fixed in the lifecycle workbook; the application reloads it automatically.</p>
+  <ul>{% for e in plan.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <div class="card-header">
+      <h2>Request</h2>
+      <form method="post" action="{{ url_for('provision') }}">
+        {{ hidden_request() }}
+        <button type="submit" class="button button-small button-secondary">Edit request</button>
+      </form>
+    </div>
+    <dl class="pairs">
+      <dt>Lifecycle</dt><dd><strong>{{ lifecycle_label }}</strong></dd>
+      <dt>Employee</dt><dd>{{ plan.request.full_name }}</dd>
+      <dt>Username</dt><dd><code>{{ plan.request.username }}</code></dd>
+      <dt>Email</dt><dd>{{ plan.request.email }}</dd>
+      <dt>Manager</dt><dd>{{ plan.request.manager_name }}</dd>
+      <dt>Resources</dt>
+      <dd>{% if plan.request.requested_tools %}Selected: {{ plan.request.requested_tools|join(', ') }}{% else %}All applicable tasks{% endif %}</dd>
+      {% if plan.request.notes %}<dt>Notes</dt><dd class="prewrap">{{ plan.request.notes }}</dd>{% endif %}
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Change Request</h2>
+    <dl class="pairs">
+      <dt>Summary</dt><dd>{{ plan.change_description }} <span class="hint">({{ plan.change_description|length }}/100)</span></dd>
+      <dt>Change Manager</dt><dd>{{ plan.change_manager }}</dd>
+      <dt>Change Coordinator</dt><dd>{{ plan.change_coordinator }}</dd>
+      <dt>Support group</dt><dd>{{ plan.change_support_group }}</dd>
+      <dt>Initial status</dt><dd>Draft</dd>
+    </dl>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-header">
+    <h2>Tasks ({{ plan.task_count }})</h2>
+    <span class="hint">Created in this order &middot; {{ plan.queue_assignee_count }} to a queue, {{ plan.named_assignee_count }} to a person</span>
+  </div>
+  {% if plan.tasks %}
+  <div class="table-wrap">
+    <table class="data tasks">
+      <thead><tr><th scope="col">#</th><th scope="col">Resource</th><th scope="col">Task</th><th scope="col">Routed to</th></tr></thead>
+      <tbody>
+      {% for t in plan.tasks %}
+        <tr class="{% if t.issues %}row-problem{% endif %}">
+          <td class="num">{{ t.sequence }}</td>
+          <td>
+            <div>{{ t.definition.display_name }}</div>
+            <div class="hint"><code>{{ t.resource_key }}</code>{% if t.definition.task_id %} &middot; {{ t.definition.task_id }}{% endif %}</div>
+          </td>
+          <td>
+            <div>{{ t.task_name }}</div>
+            <details class="inline-details">
+              <summary>Task notes</summary>
+              <pre>{{ t.notes }}</pre>
+            </details>
+            {% for issue in t.issues %}<p class="text-danger issue">{{ issue }}</p>{% endfor %}
+          </td>
+          <td>
+            {% if t.assignment %}
+              <span class="badge badge-{{ 'accent' if t.assignment_label == 'Person' else 'neutral' }}">{{ t.assignment_label }}</span>
+              <div class="hint">{{ t.assignment.describe() }}</div>
+            {% else %}
+              <span class="badge badge-danger">Unresolved</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><p>No tasks were selected for this request.</p></div>
+  {% endif %}
+</section>
+
+{% if plan.warnings %}
+<section class="card card-warning">
+  <h2>Warnings ({{ plan.warnings|length }})</h2>
+  <p class="hint">Warnings do not block execution. Review them before continuing.</p>
+  <ul class="plain-list">{% for w in plan.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 {% if plan.is_valid and execution_denied %}
-<section class="card confirm">
+<section class="card card-danger">
   <h2>Execution not available</h2>
-  <p class="error">{{ execution_denied }}</p>
+  <p>{{ execution_denied }}</p>
+  <p class="hint">The plan itself is valid. An authorized operator can execute it from their own session.</p>
 </section>
 {% elif plan.is_valid %}
-<form method="post" action="{{ url_for('execute') }}" class="card confirm">
+<form method="post" action="{{ url_for('execute') }}" class="card {{ 'card-danger' if helix_enabled else 'card-accent' }} confirm" id="execute-form">
   {{ hidden_request() }}
-  <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
   <input type="hidden" name="submission_token" value="{{ submission_token }}">
-  <h2>Confirm</h2>
+
   {% if helix_enabled %}
-    <p class="error">This will create 1 real CRQ and {{ plan.task_count }} real TAS tasks in production Helix.</p>
+    <p class="eyebrow text-danger">Production execution</p>
+    <h2>Create in production Helix</h2>
+    <p>This creates <strong>1 Change Request</strong> and <strong>{{ plan.task_count }} task{{ '' if plan.task_count == 1 else 's' }}</strong> for <strong>{{ plan.request.full_name }}</strong> ({{ lifecycle_label|lower }}) in production. Created records cannot be undone from this application.</p>
+    <ul class="checklist">
+      <li>Employee name, username and email are correct.</li>
+      <li>The lifecycle is <strong>{{ lifecycle_label|lower }}</strong>, not the other one.</li>
+      <li>Every task above is routed where you expect.</li>
+    </ul>
     {% if needs_password %}
-      <label>Helix password for the API account <input type="password" name="helix_password" autocomplete="off" required></label>
+    <div class="field">
+      <label for="helix_password">Helix API account password</label>
+      <input id="helix_password" name="helix_password" type="password" autocomplete="off" required aria-describedby="password-hint">
+      <p class="hint" id="password-hint">Used once to sign in. It is not stored or logged.</p>
+    </div>
     {% endif %}
-    <label>Type <code>{{ confirmation_phrase }}</code> to continue <input name="confirmation" autocomplete="off" required></label>
+    <div class="field">
+      <label for="confirmation">Type <code>{{ confirmation_phrase }}</code> to confirm</label>
+      <input id="confirmation" name="confirmation" autocomplete="off" autocapitalize="characters" spellcheck="false" required data-confirmation-phrase="{{ confirmation_phrase }}">
+    </div>
+    <div class="actions">
+      <button type="submit" class="button button-danger button-large" data-submit-once>Create in production Helix</button>
+      {% if operator %}<span class="hint">Executing as <strong>{{ operator }}</strong>. This is recorded.</span>{% endif %}
+    </div>
   {% else %}
-    <label><input type="checkbox" name="confirm" value="yes" required> Run this plan against the offline fake Helix client</label>
+    <p class="eyebrow text-accent">Offline simulation</p>
+    <h2>Run the offline simulation</h2>
+    <p>Nothing is sent to Helix. The simulator returns placeholder identifiers so the full flow can be exercised and the result recorded in History.</p>
+    <label class="check">
+      <input type="checkbox" name="confirm" value="yes" required>
+      <span>I understand this is a simulation and no Helix records are created.</span>
+    </label>
+    <div class="actions">
+      <button type="submit" class="button button-large" data-submit-once>Run simulation</button>
+    </div>
   {% endif %}
-  <button type="submit" onclick="this.disabled=true;this.form.submit();">Execute</button>
 </form>
 {% endif %}
 
-<form method="get" action="{{ url_for('provision') }}"><button type="submit" class="secondary">Back to form</button></form>
+<form method="post" action="{{ url_for('provision') }}" class="actions">
+  {{ hidden_request() }}
+  <button type="submit" class="button button-secondary">Back to edit request</button>
+</form>
 {% endblock %}

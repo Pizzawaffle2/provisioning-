@@ -13,7 +13,7 @@ from app.helix.helix import (
     logout,
 )
 
-from app.models.models import (
+from app.models.user_request import (
     UserRequest,
 )
 

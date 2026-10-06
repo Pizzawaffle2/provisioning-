@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence
 import pytest
 from openpyxl import Workbook
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

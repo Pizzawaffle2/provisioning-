@@ -21,7 +21,7 @@ import sys
 from typing import List, Optional
 
 from app.helix.client import FakeHelixClient
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.services.executor import ProvisioningExecutor
 from app.services.matrix_loader import MatrixLoadError, load_matrix
 from app.services.planner import ProvisioningPlanner

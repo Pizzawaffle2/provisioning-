@@ -5,7 +5,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.models.provisioning_task import (
     Assignment,
     PersonAssignment,

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.models.models import UserRequest
+from app.models.user_request import UserRequest
 from app.models.provisioning_task import Lifecycle
 from app.services.matrix_loader import load_matrix
 from app.services.planner import ProvisioningPlanner

@@ -13,8 +13,9 @@ Failure handling:
   no tasks are attempted.
 - If a task fails, execution stops. Tasks already created keep their
   TAS IDs in the result; later tasks are marked not attempted.
-- A progress callback is invoked before the first write and after
-  every CRQ/TAS created, so callers can checkpoint identifiers
+- A progress callback is invoked before the first write, as soon as
+  the CRQ number is known (before its InstanceId is read back), and
+  after every TAS created, so callers can checkpoint identifiers
   durably. An unexpected error is recorded on the result rather than
   lost.
 - Nothing is retried automatically and nothing is rolled back.
@@ -174,6 +175,10 @@ class ProvisioningExecutor:
             )
             return
 
+        # The CRQ exists in Helix from this moment: persist its number
+        # before anything else (including the InstanceId read-back) so
+        # it survives a crash and can be found for manual recovery.
+        self._checkpoint(result)
         log_event(
             logger,
             "crq_created",
