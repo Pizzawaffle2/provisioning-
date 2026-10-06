@@ -195,20 +195,36 @@ the ones after it were not attempted. **Do not resubmit the request.**
 2. In the Tasks table, the row marked **Failed** shows the error Helix
    returned (open *Technical details* for the full text). The rows
    marked **Not attempted** were never sent.
-3. Open the CRQ in Helix and create the failed and not-attempted tasks
-   by hand, using the task titles and notes shown on the page
-   (*Task notes* on the preview, or the plain-text summary here).
-4. Tell the administrator what the error said so the cause can be fixed
+3. Open the CRQ in Helix and compare its task list with this page
+   before creating anything. A task marked **Failed** can still exist in
+   Helix when Helix accepted it but did not answer properly. If the CRQ
+   already has a task this page does not show as **Created**, do not
+   create it again.
+4. Create the tasks that are genuinely missing by hand under the same
+   CRQ. Their titles are on this page. For the full notes and routing
+   of each one, start a new request with the same employee details,
+   lifecycle and resources, press **Preview plan**, read *Task notes*
+   and *Routed to* for those tasks, and then leave the preview without
+   executing it. The plain-text summary on this page contains
+   identifiers, titles, statuses and errors only, not the notes.
+5. Tell the administrator what the error said so the cause can be fixed
    in the workbook or raised with the Helix team.
 
 ### Provisioning failed (red)
 
-Either no Change Request was created (nothing exists in Helix; fix the
-cause shown under *Errors* and start again), or a Change Request was
-created but its details could not be read back so no tasks were
-created. The page says which. In the second case the CRQ exists: open
-it in Helix and add the tasks by hand rather than running the request
-again, which would create a second CRQ.
+One of three things happened; the *Errors* card says which.
+
+- **Helix refused the Change Request** (the error begins *Change
+  Request creation failed*). Nothing exists in Helix. Fix the cause
+  shown and start again.
+- **The Change Request was created but could not be read back** (a CRQ
+  number is shown). The CRQ exists with no tasks. Open it in Helix and
+  add the tasks by hand rather than running the request again, which
+  would create a second CRQ.
+- **The request was accepted but no CRQ number came back** (the error
+  begins *Change interface entry was created, but*). A Change Request
+  may still appear in Helix. Do not start again; tell the administrator,
+  who will check Helix before anyone retries.
 
 ### Provisioning did not finish (grey)
 

@@ -89,27 +89,47 @@ HTTP status and response from `/api/jwt/login`.
 
 ## R4. Failed, no CRQ created
 
-**What happened:** Helix rejected the CRQ payload, or the interface
-record was created but the CRQ number never appeared. Nothing to clean
-up unless the second case applies (see the technical details: "Change
-interface entry was created, but an Infrastructure Change ID was not
-populated" means an interface entry exists; this has not been observed
-in production and would need the Helix team to look at the
-`CHG:ChangeInterface_Create` entry).
+**What happened:** one of two different things. The *Errors* card
+(open *Technical details*) tells you which, and they are recovered
+differently.
 
-**Diagnose:** the *Errors* card shows the AR error text and the payload
-sent. Common causes: a routing value changed on the Helix side (a
-support group renamed), a field the interface no longer accepts, the
-API account lost permissions.
+- **Case A, Helix rejected the request.** The error starts
+  `Change Request creation failed` with an HTTP status and the AR error
+  text. The POST was refused. Nothing exists in Helix.
+- **Case B, the interface entry was created but no number came back.**
+  The error says `Change interface entry was created, but ...` (no
+  `Location` header, the interface record could not be retrieved, or
+  `an Infrastructure Change ID was not populated` after ten reads). The
+  POST **succeeded** and Helix's asynchronous workflow was started. A
+  CRQ may already exist, or may appear shortly, even though the
+  application never received its number. Treat this as *unknown*, never
+  as *nothing was created*. It has not been observed in production.
 
-**Fix:** address the AR error. If the fixed values in
+**Diagnose (case A):** the AR error text and the payload sent are in the
+technical details. Common causes: a routing value changed on the Helix
+side (a support group renamed), a field the interface no longer
+accepts, the API account lost permissions.
+
+**Recover (case A):** address the AR error. If the fixed values in
 `app/services/provisioning.py` are implicated (Change Manager,
 Coordinator, group), that is a code change; see the developer guide.
 Validate with `scripts.diagnostics.validate_crq_routing` before
-reopening live execution.
+reopening live execution. Then the operator previews and executes
+again. No duplicate risk: the request was refused.
 
-**Verify:** the operator previews and executes again. No duplicate risk:
-no CRQ exists.
+**Recover (case B):** do **not** let the operator run the request again
+until the interface entry is reconciled.
+
+1. In Helix, search `CHG:Infrastructure Change` for a Change Request
+   whose summary matches the plan (`MiSOC onboard - Jane Doe`) created
+   at or after the record's `started_at`. The technical details include
+   the interface entry URL; the Helix team can look the entry up
+   directly and see whether workflow produced a CRQ.
+2. If a CRQ exists, continue with **R5** (it exists with no tasks):
+   add the tasks by hand against it, or cancel it, before anything
+   else.
+3. Only when the Helix team confirms that no CRQ resulted and none will
+   may the operator preview and execute again.
 
 ## R5. Failed, CRQ shown
 
@@ -121,10 +141,12 @@ tasks were created.
 **Recover:**
 
 1. Open the CRQ in Helix. It exists in Draft.
-2. Either create the tasks by hand against it, using the task titles
-   and notes from the plain-text summary, or, if the read-back failure
-   was transient and the CRQ should not be used, cancel the CRQ in
-   Helix and let the operator run the request again.
+2. Either create the tasks by hand against it (titles are on the
+   result page; for each task's full notes and routing, preview the
+   same request again in the application and read *Task notes* and
+   *Routed to*, then leave the preview without executing), or, if the
+   read-back failure was transient and the CRQ should not be used,
+   cancel the CRQ in Helix and let the operator run the request again.
 3. Do not run the request again without first deciding what happens to
    the existing CRQ; the application cannot attach tasks to an existing
    CRQ.
@@ -148,12 +170,28 @@ retried or rolled back. Log: `event=task_failed ... sequence=N+1`.
 2. Read the failed task's error. Typical: an Assignee Group that Helix
    does not recognise (a workbook routing problem), a field length, a
    permission.
-3. In Helix, create the failed task and every *Not attempted* task by
-   hand under the same CRQ, with the titles and notes from the
-   plain-text summary, routed as the preview showed.
-4. Fix the root cause (workbook routing via R11, or escalate to the
+3. **Reconcile before creating anything.** Open the CRQ in Helix and
+   compare its task list with the record. A task the record marks
+   *Failed* may nevertheless exist in Helix: the executor marks a task
+   failed when Helix accepted it but returned no `Task ID`, when the
+   returned task was linked to a different parent (its TAS id is shown
+   on the page), or when the request timed out after Helix had accepted
+   it. Any TAS under the CRQ that the record does not list as *Created*
+   is one of those cases; do not create it a second time. If a task
+   was linked to the wrong parent, ask the Helix team to re-parent or
+   cancel it.
+4. Create only the tasks that are genuinely missing (the failed one if
+   it is absent, and every *Not attempted* one) by hand under the same
+   CRQ. Titles are on the result page. For each task's full notes and
+   routing, preview the same request again in the application (same
+   employee details, lifecycle and resources), read *Task notes* and
+   *Routed to* for those tasks, and leave the preview without
+   executing. The execution record and plain-text summary hold
+   identifiers, titles, statuses and errors only; they do not hold the
+   notes or routing.
+5. Fix the root cause (workbook routing via R11, or escalate to the
    Helix team).
-5. Tell the operator **not** to resubmit the request.
+6. Tell the operator **not** to resubmit the request.
 
 ## R7. Did not finish
 

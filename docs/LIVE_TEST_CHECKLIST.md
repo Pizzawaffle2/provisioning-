@@ -82,5 +82,6 @@ under `EXECUTION_STORE_DIR` and shown on the History page.
     every worker. Confirm `/healthz` reports `"mode": "live"`.
 12. **Recovery information.** After item 7, confirm the result page and
     History list the CRQ, every created TAS, the failed task's Helix
-    error, and the tasks not attempted, and that the plain-text summary
-    is complete enough to hand to someone finishing the request by hand.
+    error, and the tasks not attempted; and that previewing the same
+    request again (without executing) shows the notes and routing
+    someone finishing the request by hand would need.
