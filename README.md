@@ -9,6 +9,13 @@ An operator enters the employee's details, reviews exactly what will be
 created, confirms, and receives the CRQ and TAS identifiers. Every
 execution is recorded and listed under History.
 
+## Documentation
+
+This file is the overview and quick start. The full handbook is in
+[`docs/`](docs/README.md): an operator guide, an administrator guide,
+a runbook, a developer guide, a module-by-module engineering reference
+and a reference for every script.
+
 ## Contents
 
 - [How it works](#how-it-works)
