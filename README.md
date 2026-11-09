@@ -13,8 +13,10 @@ execution is recorded and listed under History.
 
 This file is the overview and quick start. The full handbook is in
 [`docs/`](docs/README.md): an operator guide, an administrator guide,
-a runbook, a developer guide, a module-by-module engineering reference
-and a reference for every script.
+a runbook, a developer guide, a module-by-module engineering reference,
+a reference for every script, every configuration variable and every
+troubleshooting command, and a generated code index. The same content
+is packaged as an importable BookStack book under `docs/bookstack/`.
 
 ## Contents
 

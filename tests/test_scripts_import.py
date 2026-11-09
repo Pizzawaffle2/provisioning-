@@ -12,15 +12,9 @@ import pytest
 import scripts
 import scripts.diagnostics
 
-# Scripts known not to import, with the reason. Remove an entry when the
-# script is fixed or deleted (docs/SCRIPTS_REFERENCE.md explains both
-# options for each).
-KNOWN_BROKEN = {
-    "scripts.diagnostics.inspect_change_metadata": (
-        "imports get_change_metadata, which app/helix/helix.py does not "
-        "define"
-    ),
-}
+# Scripts known not to import, with the reason. Empty today; add an
+# entry only as a stopgap while a fix is in progress.
+KNOWN_BROKEN = {}
 
 
 def _modules(package):

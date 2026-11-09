@@ -280,3 +280,42 @@ def test_unfinished_result_reports_in_progress(plan):
         ProvisioningExecutionResult.from_dict(data).status
         is ExecutionStatus.IN_PROGRESS
     )
+
+
+def test_result_keeps_routing_and_notes_for_manual_recovery(plan):
+    result = ProvisioningExecutor(
+        FakeHelixClient(fail_task_sequences=[2])
+    ).execute(plan)
+    third = result.tasks[2]
+    assert third.status is TaskStatus.NOT_ATTEMPTED
+    assert third.assignment == (
+        "Dept of Technology Management and Budget / CIP / Other Group"
+    )
+    assert "User: Jane Doe" in third.notes
+
+    from app.services.reporting import format_execution
+
+    text = format_execution(result)
+    assert "Tasks to complete by hand" in text
+    assert (
+        "Routed to: Dept of Technology Management and Budget / CIP / "
+        "Other Group"
+    ) in text
+    assert "003 Onboard tool_3" in text
+    # Created tasks are not listed for manual creation.
+    assert "001 Onboard tool_1" not in text.split("Tasks to complete")[1]
+
+
+def test_old_records_without_notes_still_load():
+    from app.models.execution import ProvisioningExecutionResult
+
+    data = {
+        "execution_id": "a" * 32, "plan_id": "p", "plan_fingerprint": "f",
+        "user_full_name": "Jane Doe", "lifecycle": "onboard",
+        "started_at": "2026-10-01T10:00:00+00:00", "finished_at": None,
+        "tasks": [{"sequence": 1, "resource_key": "x", "task_name": "T",
+                   "status": "not_attempted"}],
+    }
+    record = ProvisioningExecutionResult.from_dict(data)
+    assert record.tasks[0].assignment is None
+    assert record.tasks[0].notes == ""

@@ -128,7 +128,11 @@ it is stored.
   `PARTIAL` (CRQ exists, not every task succeeded), `CRQ_FAILED` (no CRQ
   number or no InstanceId).
 - `TaskExecutionResult(sequence, resource_key, task_name, status,
-  task_id, error)`.
+  task_id, error, assignment, notes)`. `assignment` is the planned
+  routing as display text and `notes` the planned task notes; both are
+  copied from the plan when the run starts so a failed or not-attempted
+  task can be created by hand from the record alone. Records written
+  before these fields existed load with `None` / `""`.
 - `ProvisioningExecutionResult`: `execution_id`, `plan_id`,
   `plan_fingerprint`, `user_full_name`, `lifecycle`, `crq_number`,
   `crq_instance_id`, `crq_error`, `execution_error`, `operator`,
@@ -508,8 +512,10 @@ double-submit, crash recovery and history.
 `format_execution(result)` for the CLI, the result page's copyable
 summary, and the "could not be recorded" error page.
 
-**Invariants.** Pure functions; no I/O. The execution text ends with a
-"Do NOT re-run" line whenever anything failed or was not attempted.
+**Invariants.** Pure functions; no I/O. Whenever anything failed or
+was not attempted, the execution text ends with a "Do NOT re-run" line
+followed by *Tasks to complete by hand*: each failed or not-attempted
+task with its routing and full notes.
 
 ---
 

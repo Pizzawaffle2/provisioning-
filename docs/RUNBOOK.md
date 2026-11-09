@@ -141,12 +141,12 @@ tasks were created.
 **Recover:**
 
 1. Open the CRQ in Helix. It exists in Draft.
-2. Either create the tasks by hand against it (titles are on the
-   result page; for each task's full notes and routing, preview the
-   same request again in the application and read *Task notes* and
-   *Routed to*, then leave the preview without executing), or, if the
-   read-back failure was transient and the CRQ should not be used,
-   cancel the CRQ in Helix and let the operator run the request again.
+2. Either create the tasks by hand against it (the result page lists
+   every task with its routing and full notes under *Task notes for
+   manual creation*, and the plain-text summary repeats them under
+   *Tasks to complete by hand*), or, if the read-back failure was
+   transient and the CRQ should not be used, cancel the CRQ in Helix
+   and let the operator run the request again.
 3. Do not run the request again without first deciding what happens to
    the existing CRQ; the application cannot attach tasks to an existing
    CRQ.
@@ -182,13 +182,12 @@ retried or rolled back. Log: `event=task_failed ... sequence=N+1`.
    cancel it.
 4. Create only the tasks that are genuinely missing (the failed one if
    it is absent, and every *Not attempted* one) by hand under the same
-   CRQ. Titles are on the result page. For each task's full notes and
-   routing, preview the same request again in the application (same
-   employee details, lifecycle and resources), read *Task notes* and
-   *Routed to* for those tasks, and leave the preview without
-   executing. The execution record and plain-text summary hold
-   identifiers, titles, statuses and errors only; they do not hold the
-   notes or routing.
+   CRQ. The result page shows each such task's routing (*Routed to*)
+   and its full notes (*Task notes for manual creation*), and the
+   plain-text summary lists them under *Tasks to complete by hand*, so
+   nothing needs to be re-previewed. Records written before this
+   information was stored show *unresolved* for routing; for those,
+   preview the same request again without executing.
 5. Fix the root cause (workbook routing via R11, or escalate to the
    Helix team).
 6. Tell the operator **not** to resubmit the request.
