@@ -91,6 +91,11 @@ never handles passwords itself.
   `podman compose up -d app`.
 - **Gunicorn under systemd behind your existing SSO proxy**, described
   in the rest of this section.
+- **No server at all: the workstation launcher.** `python launch.py`
+  runs the application for one sitting on the operator's own machine
+  and shuts down afterwards; identity is the workstation login. For
+  small teams on managed workstations. See
+  [LOCAL_LAUNCHER.md](LOCAL_LAUNCHER.md).
 
 ### Process
 

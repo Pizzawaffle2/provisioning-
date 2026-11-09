@@ -212,7 +212,20 @@ def _format_timestamp(value: Optional[str]) -> str:
 def create_app(
     settings: Optional[Settings] = None,
     client_factory: Optional[ClientFactory] = None,
+    launch_token: Optional[str] = None,
+    on_shutdown: Optional[Callable[[], None]] = None,
 ) -> Flask:
+    """
+    Build the application.
+
+    launch_token and on_shutdown turn on "launcher mode", used by
+    launch.py to run the UI for one sitting on an operator's own
+    workstation: every page except /healthz and static files requires
+    the browser session to have opened /launch/<token> first (so only
+    the person who started it can use it), and POST /shutdown asks the
+    launcher to stop the server.
+    """
+
     settings = settings or Settings.from_env()
     client_factory = client_factory or default_client_factory()
 
@@ -252,6 +265,19 @@ def create_app(
         if settings.is_production and app.debug:
             log_event(logger, "debug_mode_refused", logging.CRITICAL)
             abort(500)
+
+    if launch_token:
+        @app.before_request
+        def require_launch_session():
+            if request.endpoint in ("static", "healthz", "launch"):
+                return None
+            if not session.get("launched"):
+                abort(
+                    403,
+                    "This application was started for one sitting. Open it "
+                    "from the link the launcher printed, or start the "
+                    "launcher again.",
+                )
 
     @app.before_request
     def check_csrf():
@@ -341,6 +367,7 @@ def create_app(
             "confirmation_phrase": PRODUCTION_CONFIRMATION_PHRASE,
             "field_limits": FIELD_LIMITS,
             "status_meta": STATUS_META,
+            "launcher_mode": on_shutdown is not None,
         }
 
     # -----------------------------------------------------------------
@@ -349,15 +376,16 @@ def create_app(
 
     @app.errorhandler(HTTPException)
     def handle_http_error(error: HTTPException):
+        # A message passed to abort() is for the operator; Werkzeug's
+        # stock description is replaced with a friendlier one.
+        custom = error.description != type(error).description
         if error.code == 500:
             # Routed here by abort(500) and by handle_unexpected_error.
             description = HTTP_MESSAGES[500]
+        elif custom and error.description:
+            description = error.description
         else:
-            description = (
-                error.description
-                if error.code == 400 and error.description
-                else HTTP_MESSAGES.get(error.code, error.description)
-            )
+            description = HTTP_MESSAGES.get(error.code, error.description)
         return render_template(
             "error.html",
             title=error.name,
@@ -437,6 +465,22 @@ def create_app(
     # -----------------------------------------------------------------
     # ROUTES
     # -----------------------------------------------------------------
+
+    if launch_token:
+        @app.get("/launch/<token>")
+        def launch(token: str):
+            if not hmac.compare_digest(token, launch_token):
+                abort(403, "That launch link is not valid for this session.")
+            session["launched"] = True
+            return redirect(url_for("provision"))
+
+    if on_shutdown is not None:
+        @app.post("/shutdown")
+        def shutdown():
+            log_event(logger, "launcher_shutdown_requested",
+                      operator=current_operator())
+            on_shutdown()
+            return render_template("closed.html")
 
     @app.get("/healthz")
     def healthz():

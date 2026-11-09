@@ -316,7 +316,11 @@ before the first Helix call.
 
 ## Production deployment
 
-Two supported shapes:
+Three supported shapes:
+
+- **Workstation launcher, no server:** `python launch.py` runs the
+  application for one sitting on the operator's machine and shuts
+  itself down. See `docs/LOCAL_LAUNCHER.md`.
 
 - **Containers with Microsoft Entra ID sign-in:** `deploy/podman/`
   (Containerfile, compose file, oauth2-proxy as the authentication

@@ -43,6 +43,27 @@ that needs settings belongs in `create_app`.
 
 ---
 
+### `launch.py` (offline or live, depending on `.env`)
+
+**Purpose.** Run the web application for one sitting on the operator's
+own workstation: loopback-only server on a free port, browser opened on
+a one-time link, workstation login as the operator, automatic shutdown.
+The user-facing guide is `LOCAL_LAUNCHER.md`.
+
+**Usage.** `python launch.py [--port N] [--idle-minutes N] [--no-browser]`.
+
+**How it works.** `build_wsgi()` calls `create_app(settings,
+launch_token=..., on_shutdown=stop.set)` and wraps the WSGI app so every
+request carries `REMOTE_USER = getpass.getuser()` and refreshes an idle
+timestamp. `main()` starts Werkzeug's threaded server on `127.0.0.1`,
+prints and opens `/launch/<token>`, then waits on the stop event, the
+idle timer or Ctrl+C before calling `server.shutdown()`. In launcher
+mode the application gates every page behind the launch session,
+exposes `POST /shutdown`, and shows the close buttons.
+
+**Maintaining.** Keep it free of business logic; it is only process
+management around `create_app`. Tests: `tests/test_launcher.py`.
+
 ### `app/cli/plan.py` (offline)
 
 **Purpose.** Dry-run a request from the shell: load the workbook, plan,

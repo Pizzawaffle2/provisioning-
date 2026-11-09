@@ -269,7 +269,7 @@ Internal Flask UI: request form -> validated preview -> explicit confirmation ->
 - constant `LIFECYCLE_NAMES`
 - `_lifecycle_name(value) -> str`
 - `_format_timestamp(value) -> str`
-- `create_app(settings=None, client_factory=None) -> Flask`
+- `create_app(settings=None, client_factory=None, launch_token=None, on_shutdown=None) -> Flask`: Build the application.
 
 ## `config/settings.py`
 
@@ -474,3 +474,11 @@ Write a SYNTHETIC matrix workbook for local UI/CLI development.
 WSGI entry point.
 
 - (no public definitions)
+
+## `launch.py`
+
+Run MiSOC Provisioning for one sitting on this workstation.
+
+- `build_wsgi(settings, operator, launch_token, stop, client_factory=None) -> Tuple[Callable, dict]`: The application wrapped so every request carries the operator identity and refreshes the idle clock. Returns (wsgi_app, state) where state["last_activity"] is a monotonic timestamp.
+- `build_parser() -> argparse.ArgumentParser`
+- `main(argv=None) -> int`
