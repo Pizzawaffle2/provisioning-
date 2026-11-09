@@ -18,16 +18,21 @@ Helix password, or one shared History.
    Only programs on the same machine can connect.
 2. It generates a random secret and opens the browser on
    `http://127.0.0.1:<port>/launch/<secret>`. That link marks the
-   browser session as launched; every other page refuses sessions that
-   did not come through it, so another local user cannot borrow the
-   running instance.
+   browser session as belonging to this launch; every other page
+   refuses sessions that did not come through it, so another local user
+   cannot borrow the running instance, and a cookie left by an earlier
+   sitting does not carry over to the next one.
 3. The operator identity is the workstation login (`getpass.getuser()`),
    passed to the application as `REMOTE_USER`. In live mode that is
    what `AUTHORIZED_OPERATORS` is checked against.
 4. The application stops when you press **Finish and close the
    application** on a result page or **Close application** in the
    footer, after 30 minutes with no requests (`--idle-minutes`), or on
-   Ctrl+C in the terminal. Records already written stay on disk.
+   Ctrl+C in the terminal. It never stops in the middle of an
+   execution: time spent inside a request does not count as idle, and
+   a close or Ctrl+C waits for any in-flight request to finish so every
+   Helix identifier is checkpointed (a second Ctrl+C forces an exit).
+   Records already written stay on disk.
 
 ## Setup (once per workstation)
 

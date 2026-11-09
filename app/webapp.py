@@ -22,6 +22,7 @@ Execution safety, in the order the /execute route applies it:
 The fake Helix client is used unless HELIX_ENABLED=true.
 """
 
+import hashlib
 import hmac
 import logging
 import secrets
@@ -266,12 +267,22 @@ def create_app(
             log_event(logger, "debug_mode_refused", logging.CRITICAL)
             abort(500)
 
+    # In launcher mode the session stores a digest of this launch's
+    # token, not a boolean, so a cookie left by an earlier sitting
+    # (same SECRET_KEY, different token) does not pass the gate.
+    launch_digest = (
+        hashlib.sha256(launch_token.encode("utf-8")).hexdigest()
+        if launch_token else None
+    )
+
     if launch_token:
         @app.before_request
         def require_launch_session():
             if request.endpoint in ("static", "healthz", "launch"):
                 return None
-            if not session.get("launched"):
+            if not hmac.compare_digest(
+                str(session.get("launched", "")), launch_digest
+            ):
                 abort(
                     403,
                     "This application was started for one sitting. Open it "
@@ -471,7 +482,7 @@ def create_app(
         def launch(token: str):
             if not hmac.compare_digest(token, launch_token):
                 abort(403, "That launch link is not valid for this session.")
-            session["launched"] = True
+            session["launched"] = launch_digest
             return redirect(url_for("provision"))
 
     if on_shutdown is not None:

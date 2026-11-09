@@ -479,6 +479,14 @@ WSGI entry point.
 
 Run MiSOC Provisioning for one sitting on this workstation.
 
-- `build_wsgi(settings, operator, launch_token, stop, client_factory=None) -> Tuple[Callable, dict]`: The application wrapped so every request carries the operator identity and refreshes the idle clock. Returns (wsgi_app, state) where state["last_activity"] is a monotonic timestamp.
+- **class `ActivityTracker`**: Counts in-flight requests and remembers when the last one ended.
+  - `__init__(self) -> None`
+  - `begin(self) -> None`
+  - `end(self) -> None`
+  - `active(self) -> int`
+  - `idle_for(self) -> float`
+  - `wait_until_quiet(self, timeout=None) -> bool`: Block until no request is active. Returns False on timeout.
+- `build_wsgi(settings, operator, launch_token, stop, client_factory=None) -> Tuple[Callable, dict]`: The application wrapped so every request carries the operator identity and is counted while it runs. Returns (wsgi_app, state) with state["tracker"] (an ActivityTracker) and state["app"].
+- `wait_for_exit(stop, tracker, idle_limit, poll=2.0) -> str`: Block until the launcher should exit. Returns "stopped" when the operator closed the application, or "idle" when the idle limit passed with no request active. Never returns while a request is in flight.
 - `build_parser() -> argparse.ArgumentParser`
 - `main(argv=None) -> int`
