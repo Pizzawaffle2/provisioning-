@@ -55,6 +55,7 @@ STRUCTURE: List[Tuple[str, str, List[Tuple[str, Optional[str]]]]] = [
         [
             ("README.md", "Overview and quick start"),
             ("docs/README.md", "How to use this handbook"),
+            ("docs/CLONE_TO_PRODUCTION.md", None),
         ],
     ),
     (

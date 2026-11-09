@@ -6,6 +6,7 @@ who did. Start with the guide that matches your role.
 
 | If you are... | Read | What it covers |
 |---|---|---|
+| Standing the service up for the first time | [CLONE_TO_PRODUCTION.md](CLONE_TO_PRODUCTION.md) | The end-to-end workflow from a fresh clone on a Linux machine to a production service behind Entra ID: who does what, every command, and how to know each phase is done. |
 | An operator creating onboarding/offboarding requests | [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md) | Using the web application step by step, reading every screen, what to do after a success, partial success or failure. |
 | The administrator responsible for the running service | [ADMINISTRATOR_GUIDE.md](ADMINISTRATOR_GUIDE.md) | Installing, configuring, deploying behind the SSO proxy, adding operators, maintaining the lifecycle workbook, rotating the Helix password, backups, upgrades, monitoring, decommissioning. |
 | On call when something goes wrong | [RUNBOOK.md](RUNBOOK.md) | Symptom-by-symptom diagnosis and recovery procedures, including partial Helix failures. |
