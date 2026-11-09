@@ -69,6 +69,7 @@ STRUCTURE: List[Tuple[str, str, List[Tuple[str, Optional[str]]]]] = [
         [
             ("docs/ADMINISTRATOR_GUIDE.md", None),
             ("deploy/podman/README.md", "Containers with Microsoft Entra ID sign-in"),
+            ("docs/LOCAL_LAUNCHER.md", None),
             ("docs/VARIABLES.md", None),
             (".env.example", "Configuration template (.env.example)"),
         ],
@@ -102,7 +103,7 @@ STRUCTURE: List[Tuple[str, str, List[Tuple[str, Optional[str]]]]] = [
     ),
 ]
 
-CODE_INDEX_SOURCES = ("app", "config", "scripts", "wsgi.py")
+CODE_INDEX_SOURCES = ("app", "config", "scripts", "wsgi.py", "launch.py")
 
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _H1 = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)

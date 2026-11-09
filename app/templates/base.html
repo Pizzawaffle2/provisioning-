@@ -47,6 +47,12 @@
 
   <footer class="footer">
     <span>MiSOC Provisioning</span>
+    {% if launcher_mode %}
+    <form method="post" action="{{ url_for('shutdown') }}" class="footer-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button type="submit" class="button button-small button-secondary">Close application</button>
+    </form>
+    {% endif %}
     <span>{{ 'Live' if helix_enabled else 'Offline' }} mode &middot; {{ app_env }}</span>
   </footer>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>

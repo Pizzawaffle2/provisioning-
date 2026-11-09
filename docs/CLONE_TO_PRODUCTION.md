@@ -269,6 +269,15 @@ first real request has been executed by an operator.
 | Something failed | `RUNBOOK.md` by symptom; `COMMANDS.md` for the commands. |
 | Documentation change | Edit Markdown, `python -m scripts.build_bookstack_export`, commit, re-import the ZIP. |
 
+## Alternative: no server at all
+
+If the team is small and every operator has a managed workstation,
+`LOCAL_LAUNCHER.md` describes running the application for one sitting
+on the operator's own machine with `python launch.py`: no host, no
+proxy, no Entra registration; the workstation login is the operator.
+Phases 1, 2, 6 and 7 still apply; Phases 3 to 5 are replaced by
+configuring `.env` on each workstation.
+
 ## Alternative: no containers
 
 If Podman is not an option, `ADMINISTRATOR_GUIDE.md` section 4

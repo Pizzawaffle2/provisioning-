@@ -122,5 +122,11 @@
 <div class="actions">
   <a class="button" href="{{ url_for('provision') }}">Start another request</a>
   <a class="button button-secondary" href="{{ url_for('history') }}">View history</a>
+  {% if launcher_mode %}
+  <form method="post" action="{{ url_for('shutdown') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button type="submit" class="button button-secondary">Finish and close the application</button>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}

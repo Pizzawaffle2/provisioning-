@@ -269,7 +269,7 @@ Internal Flask UI: request form -> validated preview -> explicit confirmation ->
 - constant `LIFECYCLE_NAMES`
 - `_lifecycle_name(value) -> str`
 - `_format_timestamp(value) -> str`
-- `create_app(settings=None, client_factory=None) -> Flask`
+- `create_app(settings=None, client_factory=None, launch_token=None, on_shutdown=None) -> Flask`: Build the application.
 
 ## `config/settings.py`
 
@@ -474,3 +474,19 @@ Write a SYNTHETIC matrix workbook for local UI/CLI development.
 WSGI entry point.
 
 - (no public definitions)
+
+## `launch.py`
+
+Run MiSOC Provisioning for one sitting on this workstation.
+
+- **class `ActivityTracker`**: Counts in-flight requests and remembers when the last one ended.
+  - `__init__(self) -> None`
+  - `begin(self) -> None`
+  - `end(self) -> None`
+  - `active(self) -> int`
+  - `idle_for(self) -> float`
+  - `wait_until_quiet(self, timeout=None) -> bool`: Block until no request is active. Returns False on timeout.
+- `build_wsgi(settings, operator, launch_token, stop, client_factory=None) -> Tuple[Callable, dict]`: The application wrapped so every request carries the operator identity and is counted while it runs. Returns (wsgi_app, state) with state["tracker"] (an ActivityTracker) and state["app"].
+- `wait_for_exit(stop, tracker, idle_limit, poll=2.0) -> str`: Block until the launcher should exit. Returns "stopped" when the operator closed the application, or "idle" when the idle limit passed with no request active. Never returns while a request is in flight.
+- `build_parser() -> argparse.ArgumentParser`
+- `main(argv=None) -> int`
