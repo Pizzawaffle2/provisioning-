@@ -108,6 +108,10 @@ class ProvisioningExecutor:
                     sequence=task.sequence,
                     resource_key=task.resource_key,
                     task_name=task.task_name,
+                    assignment=(
+                        task.assignment.describe() if task.assignment else None
+                    ),
+                    notes=task.notes,
                 )
                 for task in plan.tasks
             ],

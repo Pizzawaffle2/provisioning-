@@ -42,6 +42,10 @@ class TaskExecutionResult:
     status: TaskStatus = TaskStatus.NOT_ATTEMPTED
     task_id: Optional[str] = None
     error: Optional[str] = None
+    # What the plan intended for this task, kept so that a failed or
+    # not-attempted task can be created by hand from the record alone.
+    assignment: Optional[str] = None
+    notes: str = ""
 
     @property
     def success(self) -> bool:
@@ -114,6 +118,8 @@ class ProvisioningExecutionResult:
                     "status": t.status.value,
                     "task_id": t.task_id,
                     "error": t.error,
+                    "assignment": t.assignment,
+                    "notes": t.notes,
                 }
                 for t in self.tasks
             ],
@@ -145,6 +151,10 @@ class ProvisioningExecutionResult:
                     status=TaskStatus(t["status"]),
                     task_id=t.get("task_id"),
                     error=t.get("error"),
+                    # Records written before these fields existed load
+                    # without them.
+                    assignment=t.get("assignment"),
+                    notes=t.get("notes") or "",
                 )
                 for t in data.get("tasks", [])
             ],

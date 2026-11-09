@@ -201,12 +201,11 @@ the ones after it were not attempted. **Do not resubmit the request.**
    already has a task this page does not show as **Created**, do not
    create it again.
 4. Create the tasks that are genuinely missing by hand under the same
-   CRQ. Their titles are on this page. For the full notes and routing
-   of each one, start a new request with the same employee details,
-   lifecycle and resources, press **Preview plan**, read *Task notes*
-   and *Routed to* for those tasks, and then leave the preview without
-   executing it. The plain-text summary on this page contains
-   identifiers, titles, statuses and errors only, not the notes.
+   CRQ. Each **Failed** or **Not attempted** row on this page shows
+   where the task should be routed and, under *Task notes for manual
+   creation*, the exact notes to paste into Helix. The **Plain-text
+   summary** repeats them under *Tasks to complete by hand*, ready for
+   a ticket or email.
 5. Tell the administrator what the error said so the cause can be fixed
    in the workbook or raised with the Helix team.
 

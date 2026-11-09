@@ -169,6 +169,54 @@ no rejected rows.
 
 ---
 
+### `scripts/build_bookstack_export.py` (offline)
+
+**Purpose.** Package the whole handbook as a BookStack book and
+regenerate the code index, so the wiki can be refreshed from the
+repository in one command and never drifts from it.
+
+**Usage.**
+
+```
+python -m scripts.build_bookstack_export [--output path.zip] [--no-code-index]
+```
+
+Default output: `docs/bookstack/misoc-provisioning-bookstack.zip`. Import
+it in BookStack via **Books → Import** (BookStack v24.12 or newer, which
+introduced ZIP import). Importing creates a new book; delete or rename
+the previous import first if you want a single copy.
+
+**How it works.** `STRUCTURE` lists the chapters and, for each, the
+source files in order (repository README, every `docs/*.md`, the
+container deployment guide, the diagnostics catalogue and
+`.env.example` rendered as a code block). For each page the first `#`
+heading becomes the page name and is removed from the body; relative
+Markdown links to other included documents are rewritten to
+`[[bsexport:page:ID]]`, BookStack's import-time cross-reference, and a
+warning is printed for any link to a document that is not in the book.
+Pages are tagged with their source path and the repository version
+(`git describe`). `build_code_index()` walks `app/`, `config/`,
+`scripts/` and `wsgi.py` with the `ast` module and writes
+`docs/CODE_INDEX.md`: every module's docstring summary, each class with
+its methods and signatures, each function with its signature, and each
+upper-case constant.
+
+**Maintaining.** When you add a document, add it to `STRUCTURE`; the
+test `tests/test_bookstack_export.py` fails if a listed source is
+missing, if a page would show a duplicate heading, or if any
+cross-reference does not resolve. Rebuild after every documentation
+change and commit the ZIP so administrators can import it without a
+development environment.
+
+**Format reference.** BookStack's portable ZIP format
+(`dev/docs/portable-zip-file-format.md` in the BookStack repository):
+`data.json` holding `instance` (`id`, `version`), `exported_at`, and a
+`book` with `chapters[]` → `pages[]`; each page has `name`, `markdown`
+(or `html`), `priority`, `tags[]`; a `files/` directory for images and
+attachments (unused here).
+
+---
+
 ## Diagnostic scripts (`scripts/diagnostics/`)
 
 These exist to discover and re-verify the Helix fields the application
@@ -184,7 +232,7 @@ Two generations exist:
   `inspect_tms_task_fields`): read `HELIX_*` from the environment /
   `.env`, accept arguments, return exit codes, and have offline unit
   tests for their helpers.
-- **Original** (the other eight): hard-code `BASE_URL`, `VERIFY_SSL`
+- **Original** (the other seven): hard-code `BASE_URL`, `VERIFY_SSL`
   and `HELIX_USERNAME` at the top of the file (the same production
   values the application defaults to), take no arguments, always prompt
   for the password, and print everything. To point one at a different
@@ -196,7 +244,7 @@ Common failure modes for all of them:
 |---|---|
 | `Helix authentication failed. HTTP Status: 401` | Wrong password. |
 | `requests.exceptions.ConnectionError` / timeout | No route to `HELIX_BASE_URL`; check egress and proxies. |
-| `ImportError: cannot import name ...` | The script references a helper that no longer exists in `app/helix/helix.py`. See `inspect_change_metadata` below. `tests/test_scripts_import.py` catches this. |
+| `ImportError: cannot import name ...` | The script references a helper that no longer exists in `app/helix/helix.py`. `tests/test_scripts_import.py` imports every script and fails on this; fix the script or delete it (one such script, `inspect_change_metadata`, was deleted for that reason). |
 | `Wrong query format cannot have nestedparanthesis` | A field name containing parentheses was put inside `fields=values(...)`; AR cannot parse it. Remove it from the field list and read it another way. |
 
 ### `inspect_support_groups` (read-only live)
@@ -325,32 +373,6 @@ copy its routing exactly.
 `limit=10`; prints every value of each entry.
 
 **Usage.** Edit `KNOWN_GOOD_CRQ` to inspect a different CRQ.
-
-### `inspect_change_metadata` (read-only live, **currently not runnable**)
-
-**Purpose.** Was meant to dump the ITSM change metadata (field list,
-required fields) and print the interesting routing-related entries.
-
-**Status.** It imports `get_change_metadata` from `app/helix/helix.py`,
-which does not exist in the repository, so `python -m
-scripts.diagnostics.inspect_change_metadata` fails with `ImportError`
-before prompting for anything. `tests/test_scripts_import.py` records
-this as an expected failure so it is not forgotten.
-
-**Fixing it.** Two acceptable options:
-
-1. Implement `get_change_metadata(base_url, headers,
-   include_required_fields, verify_ssl)` **inside the script** (not in
-   `helix.py`, which stays unchanged) as a GET against the ITSM change
-   metadata endpoint, confirm the endpoint path against the Helix
-   Swagger for this instance, run it once, and remove the `xfail` mark
-   from the test.
-2. Delete the script. Its `INTERESTING_FIELDS` list is the only
-   information in it, and the field discovery it was for has been done
-   by `inspect_change_form_fields`.
-
-Do not guess the endpoint; an unverified URL makes the script look
-fixed while still being broken.
 
 ### `validate_crq_routing` (write live)
 

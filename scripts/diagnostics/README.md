@@ -20,7 +20,6 @@ troubleshooting a failed execution.
 | `inspect_support_groups` | Looks up every company / organization / group the matrix routes to on `CTM:Support Group` and reports whether exactly one Enabled record exists, with its `SGP...` ID. Run this after editing routing in the workbook and before the first live run of a changed group. Exit 0 = all resolved. | yes |
 | `inspect_tms_task_fields TAS... --login X --name "Y"` | Prints every field on one existing `TMS:Task` record and marks the ones holding the given login / name. Used to confirm the person-assignee field names (`Assignee`, `Assigned To`). | yes |
 | `inspect_person` | Fetches the Person records for the fixed MiSOC identities (API account, Change Manager, Change Coordinator) to confirm login IDs and Person IDs. | no (hard-coded defaults) |
-| `inspect_change_metadata` | Dumps metadata for `CHG:ChangeInterface_Create` and `CHG:Infrastructure Change`. | no |
 | `inspect_change_form_fields` | Probes which field names the change interface accepts. | no |
 | `inspect_change_coordinator_values` | Shows the Change Coordinator values on recent interface entries (`ASCHG` / `ASLOGID`). | no |
 | `inspect_existing_crq_routing` | Shows routing on existing MiSOC CRQs to compare against what the app produces. | no |

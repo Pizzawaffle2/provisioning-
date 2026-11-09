@@ -365,6 +365,10 @@ def test_partial_failure_result_page(tmp_path):
     assert "TAS000000000001" in page
     assert "Not attempted" in page
     assert "Task creation failed" in page
+    # Enough to recreate the remaining tasks by hand, from this page alone.
+    assert "Routed to: Dept of Technology Management and Budget / Other Org / Other Group" in page
+    assert "Task notes for manual creation" in page
+    assert "Tasks to complete by hand" in page
 
 
 def test_crq_failure_result_page(tmp_path):

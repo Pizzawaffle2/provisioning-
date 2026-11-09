@@ -248,6 +248,7 @@ Test files and what they protect:
 | `test_diagnostics.py` | Pure helpers of the two settings-aware diagnostic scripts. |
 | `test_scripts_import.py` | Every script module imports (catches a diagnostic that references a removed helper). |
 | `test_reference_conversion.py` | The reference-to-canonical conversion and that the committed workbook loads. |
+| `test_bookstack_export.py` | Every document listed for the BookStack book exists, the export is well-formed, cross-references resolve, and the code index covers the application. |
 
 `tests/conftest.py` provides `write_workbook`, `task_row`,
 `standard_rows` and the `user_request` fixture. Build scenarios with
@@ -275,7 +276,9 @@ them rather than committing more `.xlsx` files.
 1. All tests pass; `python -m pyflakes app config scripts tests wsgi.py`
    is clean.
 2. Docs updated in the same pull request (`docs/README.md` lists the
-   rules).
+   rules), then `python -m scripts.build_bookstack_export` run and the
+   regenerated `docs/CODE_INDEX.md` and
+   `docs/bookstack/misoc-provisioning-bookstack.zip` committed.
 3. Pull request reviewed; the description states what changed in
    behaviour and whether any Helix payload changed.
 4. Merge to `main`; tag `vYYYY.MM.DD` (or a semantic version if the

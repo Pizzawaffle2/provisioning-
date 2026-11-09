@@ -107,6 +107,10 @@
               <p class="text-danger issue">{{ t.error.split('\n')[0] }}</p>
               {% if '\n' in t.error %}<details class="technical"><summary>Technical details</summary><pre>{{ t.error }}</pre></details>{% endif %}
             {% endif %}
+            {% if t.status.value != 'succeeded' %}
+              <p class="hint">Routed to: {{ t.assignment or 'unresolved' }}</p>
+              {% if t.notes %}<details class="inline-details"><summary>Task notes for manual creation</summary><pre>{{ t.notes }}</pre></details>{% endif %}
+            {% endif %}
           </td>
         </tr>
       {% endfor %}

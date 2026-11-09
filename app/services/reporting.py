@@ -112,5 +112,17 @@ def format_execution(result: ProvisioningExecutionResult) -> str:
             "",
             "Do NOT re-run this request. Created records are listed "
             "above; remaining tasks must be completed deliberately.",
+            "",
+            "Tasks to complete by hand (check the CRQ in Helix first; a "
+            "task marked FAIL may already exist):",
         ])
+        for task in result.failed + result.not_attempted:
+            lines.extend([
+                "",
+                f"  {task.sequence:03d} {task.task_name}",
+                f"      Routed to: {task.assignment or 'unresolved'}",
+            ])
+            if task.notes:
+                lines.append("      Notes:")
+                lines.extend(f"        {line}" for line in task.notes.splitlines())
     return "\n".join(lines)
