@@ -213,8 +213,10 @@ Leave `HELIX_ENABLED=false` for a few days.
 - Confirm History fills, the records volume persists across
   `podman compose restart app`, and backups capture it:
   `podman volume export podman_executions > executions.tar`.
-- Confirm a non-authorized user sees *Execution not available* on the
-  preview and the authorized ones see the simulation panel.
+- Expect every signed-in user, authorized or not, to see the simulation
+  panel. `AUTHORIZED_OPERATORS` is only enforced in live mode; in
+  offline mode nothing can reach Helix, so the application lets anyone
+  practise. The authorization check itself is verified in Phase 6.
 
 **Done when:** operators are comfortable and the task lists are
 agreed correct.
@@ -223,15 +225,21 @@ agreed correct.
 
 1. Set `HELIX_ENABLED=true` in `app.env`; `podman compose up -d app`.
    The badge turns red: **Live · Production Helix**.
-2. Work through `LIVE_TEST_CHECKLIST.md` with a clearly labelled test
+2. Before creating anything, verify authorization now that it is
+   enforced: a signed-in user who is **not** in `AUTHORIZED_OPERATORS`
+   previews a request and sees *Execution not available* naming their
+   UPN; an authorized operator sees the red **Create in production
+   Helix** panel. If the authorized operator is refused, compare the
+   UPN shown top-right with the value in `app.env`.
+3. Work through `LIVE_TEST_CHECKLIST.md` with a clearly labelled test
    user and small plans, recording every CRQ and TAS created. In
    order: one single-task onboarding to MCS Security Operations; an
    onboarding touching each distinct group; one person-assigned task;
    a full onboarding; a full offboarding; one deliberately failed task
    (a throwaway copy of the workbook with a bad group) to see the
    partial-failure page and its *Tasks to complete by hand* section.
-3. Cancel the test CRQs in Helix afterwards.
-4. Record results in the checklist and commit it.
+4. Cancel the test CRQs in Helix afterwards.
+5. Record results in the checklist and commit it.
 
 **Done when:** every checklist item has a recorded result and the
 first real request has been executed by an operator.
