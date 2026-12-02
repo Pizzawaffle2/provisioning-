@@ -27,6 +27,7 @@ Safety gates are the same as the web application:
 - Nothing is retried and nothing is rolled back.
 """
 
+import csv
 import getpass
 import logging
 import os
@@ -44,9 +45,13 @@ from app.models.user_request import UserRequest
 from app.services.execution_store import ExecutionStore
 from app.services.executor import ProvisioningExecutor
 from app.services.matrix_loader import (
+    TASK_COLUMNS,
     MatrixData,
+    MatrixLoader,
     MatrixLoadError,
+    export_task_sheet_csv,
     load_matrix,
+    normalize_header,
 )
 from app.services.planner import (
     EMAIL_PATTERN,
@@ -78,10 +83,75 @@ Commands
   history     list recent executions
   show <id>   full report for one execution
   matrix      lifecycle matrix status (rows, resources, problems)
+  export <f.csv>
+              convert the matrix workbook's task sheet to a CSV and
+              switch to it (Review/Tools sheets stay in the workbook)
+  edit        edit the CSV matrix in place: list, show <line>,
+              set <line> <column> <value>, enable/disable <line>,
+              add, del <line>
   status      mode, operator, matrix and store paths
+  set         list the live-adjustable switches
+  set <key> [value]
+              flip a switch mid-session: mode (offline/live), color,
+              verify-ssl, matrix <path>, store <path>. A bare on/off
+              key toggles. "offline" and "live" also work directly.
   help        this text
   exit        leave the console (also Ctrl+D; Ctrl+C cancels a prompt)
+
+IOS-style input
+  ?           end any line with ? to list what can come next
+              ("?", "se?", "set ?", "set mode ?")
+  Tab         completes commands and switch keys (where readline is
+              available; pip install pyreadline3 on Windows)
+  prefixes    any unambiguous prefix runs the command ("hist", "onb");
+              an ambiguous one lists the matches
 """
+
+# Canonical commands with one-line hints, used by help (?), tab
+# completion and prefix resolution. Aliases: quit/q -> exit,
+# ? -> help, new -> provision.
+COMMAND_HELP = {
+    "onboard": "start an onboarding request",
+    "offboard": "start an offboarding request",
+    "provision": "start a request (prompts for the lifecycle)",
+    "history": "list recent executions",
+    "show": "show <id> - full report for one execution",
+    "matrix": "lifecycle matrix status",
+    "export": "export <file.csv> - convert the matrix to CSV, switch to it",
+    "edit": "edit the CSV matrix in place (edit ? lists subcommands)",
+    "status": "mode, operator, matrix and store paths",
+    "set": "adjust a switch live (set ? lists them)",
+    "live": "switch to live mode (gates still apply)",
+    "offline": "switch to offline simulation",
+    "help": "command summary",
+    "exit": "leave the console",
+}
+
+COMMAND_ALIASES = {"quit": "exit", "q": "exit", "?": "help", "new": "provision"}
+
+SWITCH_HELP = {
+    "mode": "offline | live",
+    "color": "on | off",
+    "verify-ssl": "on | off (TLS checks for live Helix)",
+    "matrix": "<path to workbook>",
+    "store": "<directory for execution records>",
+}
+
+SWITCH_VALUES = {
+    "mode": ("live", "offline"),
+    "color": ("on", "off"),
+    "verify-ssl": ("on", "off"),
+}
+
+EDIT_SUBCOMMANDS = {
+    "list": "numbered task rows (line numbers include the header)",
+    "show": "show <line> - every column of one row",
+    "set": "set <line> <column> <value> - change one cell",
+    "enable": "enable <line> - turn a task row on",
+    "disable": "disable <line> - turn a task row off",
+    "add": "add a row (prompts for each column)",
+    "del": "del <line> - delete a row (asks first)",
+}
 
 
 # =====================================================================
@@ -159,6 +229,7 @@ class Console:
         self.operator = operator or getpass.getuser()
         self.store = ExecutionStore(settings.execution_store_dir)
         self._matrix_cached: Optional[Tuple[float, MatrixData]] = None
+        self._readline = None
         self._shared_fake = FakeHelixClient()
         self._client_factory = client_factory or self._default_factory
 
@@ -258,7 +329,94 @@ class Console:
     # SESSION
     # -----------------------------------------------------------------
 
+    # -----------------------------------------------------------------
+    # COMPLETION (IOS-style ? and Tab)
+    # -----------------------------------------------------------------
+
+    def resolve_command(self, command: str) -> Tuple[Optional[str], List[str]]:
+        """
+        Resolve a typed command, accepting any unambiguous prefix the
+        way IOS does. Returns (canonical or None, matches).
+        """
+
+        command = COMMAND_ALIASES.get(command, command)
+        if command in COMMAND_HELP:
+            return command, [command]
+        matches = sorted(c for c in COMMAND_HELP if c.startswith(command))
+        if len(matches) == 1:
+            return matches[0], matches
+        return None, matches
+
+    def completion_candidates(
+        self, text: str
+    ) -> List[Tuple[str, str]]:
+        """(candidate, hint) pairs for the token being typed in text."""
+
+        open_token = text == "" or text.endswith(" ")
+        tokens = text.split()
+        if open_token:
+            prior, incomplete = tokens, ""
+        else:
+            prior, incomplete = tokens[:-1], tokens[-1].lower()
+        if not prior:
+            return [
+                (name, hint)
+                for name, hint in COMMAND_HELP.items()
+                if name.startswith(incomplete)
+            ]
+        head, _ = self.resolve_command(prior[0].lower())
+        if head == "set":
+            if len(prior) == 1:
+                return [
+                    (key, hint)
+                    for key, hint in SWITCH_HELP.items()
+                    if key.startswith(incomplete)
+                ]
+            if len(prior) == 2:
+                values = SWITCH_VALUES.get(prior[1].lower(), ())
+                return [(v, "") for v in values if v.startswith(incomplete)]
+        if head == "edit" and len(prior) == 1:
+            return [
+                (name, hint)
+                for name, hint in EDIT_SUBCOMMANDS.items()
+                if name.startswith(incomplete)
+            ]
+        return []
+
+    def contextual_help(self, text: str) -> None:
+        candidates = self.completion_candidates(text)
+        if not candidates:
+            self.info("No completions here.")
+            return
+        for name, hint in candidates:
+            self.say(f"      {name:<12} {hint}".rstrip(), "dim")
+
+    def _install_tab_completion(self) -> None:
+        """Tab completes commands where a readline module exists."""
+
+        if self._input is not input:
+            return
+        try:
+            import readline  # pyreadline3 provides this on Windows
+        except ImportError:
+            return
+        self._readline = readline
+        readline.set_completer_delims(" ")
+        readline.set_completer(self._tab_complete)
+        readline.parse_and_bind("tab: complete")
+
+    def _tab_complete(self, text: str, state: int) -> Optional[str]:
+        buffer = self._readline.get_line_buffer()
+        names = [name for name, _ in self.completion_candidates(buffer)]
+        if text:
+            names = [n for n in names if n.startswith(text.lower())]
+        try:
+            return names[state] + " "
+        except IndexError:
+            return None
+
     def run(self) -> int:
+        self._install_tab_completion()
         self.say(BANNER, "bright_green")
         self.say(f"    mode     : {self.mode_badge}")
         self.say(f"    operator : {self.operator}")
@@ -284,15 +442,29 @@ class Console:
                 self.say()
                 self.info("Session closed.")
                 return 0
-            command, _, argument = line.strip().partition(" ")
-            command = command.lower()
-            if not command:
+            stripped = line.strip()
+            if not stripped:
                 continue
-            if command in ("exit", "quit", "q"):
+            if stripped.endswith("?"):
+                # IOS-style: end any line with ? to see what fits next.
+                self.contextual_help(stripped[:-1])
+                continue
+            command, _, argument = stripped.partition(" ")
+            resolved, matches = self.resolve_command(command.lower())
+            if resolved is None:
+                if matches:
+                    self.err(
+                        f"Ambiguous command: {command} "
+                        f"({', '.join(matches)})."
+                    )
+                else:
+                    self.err(f"Unknown command: {command}. Type help.")
+                continue
+            if resolved == "exit":
                 self.info("Session closed.")
                 return 0
             try:
-                self.dispatch(command, argument.strip())
+                self.dispatch(resolved, argument.strip())
             except PromptCancelled:
                 self.warn("Cancelled. Nothing was created.")
 
@@ -307,8 +479,16 @@ class Console:
             self.show(argument)
         elif command == "matrix":
             self.matrix_status()
+        elif command == "export":
+            self.export_csv(argument)
+        elif command == "edit":
+            self.edit_command(argument)
         elif command == "status":
             self.status()
+        elif command == "set":
+            self.set_command(argument)
+        elif command in ("live", "offline"):
+            self._set_mode(command)
         elif command in ("help", "?"):
             self.say(HELP_TEXT)
         else:
@@ -336,6 +516,406 @@ class Console:
                     f"{self.operator} is NOT in AUTHORIZED_OPERATORS; "
                     "execution will be refused."
                 )
+
+    # -----------------------------------------------------------------
+    # LIVE SWITCHES
+    # -----------------------------------------------------------------
+
+    def set_command(self, argument: str) -> None:
+        """Adjust a switch mid-session. Bare `set` lists them."""
+
+        key, _, value = argument.partition(" ")
+        key = key.lower()
+        value = value.strip()
+        if not key:
+            self.show_switches()
+            return
+        handler = {
+            "mode": self._set_mode,
+            "color": self._set_color,
+            "colors": self._set_color,
+            "verify-ssl": self._set_verify_ssl,
+            "ssl": self._set_verify_ssl,
+            "matrix": self._set_matrix,
+            "store": self._set_store,
+        }.get(key)
+        if handler is None:
+            self.err(f"Unknown switch: {key}. Type set to list them.")
+            return
+        handler(value)
+
+    def show_switches(self) -> None:
+        s = self.settings
+        on_off = lambda flag: "on" if flag else "off"  # noqa: E731
+        self.info("Switches (set <key> [value]; a bare on/off key toggles):")
+        self.say(f"      mode        {s.mode_label:<12} offline | live", "dim")
+        self.say(
+            f"      color       {on_off(self.palette.enabled):<12} on | off",
+            "dim",
+        )
+        self.say(
+            f"      verify-ssl  {on_off(s.helix_verify_ssl):<12} on | off"
+            "  (TLS checks for live Helix)",
+            "dim",
+        )
+        self.say(f"      matrix      {s.matrix_path or '(unset)'}", "dim")
+        self.say(f"      store       {s.execution_store_dir}", "dim")
+
+    def _parse_on_off(self, value: str, current: bool) -> Optional[bool]:
+        if value == "":
+            return not current
+        if value in ("on", "true", "yes", "1"):
+            return True
+        if value in ("off", "false", "no", "0"):
+            return False
+        self.err("Use on or off (bare toggles).")
+        return None
+
+    def _set_mode(self, value: str) -> None:
+        value = value.lower()
+        if value == "":
+            target = not self.settings.helix_enabled
+        elif value in ("live", "on"):
+            target = True
+        elif value in ("offline", "off"):
+            target = False
+        else:
+            self.err("Use: set mode live | offline")
+            return
+        if (
+            target
+            and self.settings.is_production
+            and not self.settings.helix_verify_ssl
+        ):
+            self.err(
+                "Refused: live mode with verify-ssl off is not allowed "
+                "in production. set verify-ssl on first."
+            )
+            return
+        if target == self.settings.helix_enabled:
+            self.info(f"Already {self.settings.mode_label}.")
+            return
+        self.settings.helix_enabled = target
+        log_event(
+            logger, "mode_switched", mode=self.settings.mode_label,
+            operator=self.operator,
+        )
+        self.say(f"    mode     : {self.mode_badge}")
+        if target:
+            self.warn(
+                "Live mode: executions create real CRQs and tasks in "
+                "production Helix."
+            )
+            denial = self.live_execution_denial()
+            if denial:
+                self.warn(denial)
+            else:
+                self.ok(
+                    f"{self.operator} is authorized for live execution."
+                )
+        else:
+            self.info(
+                "Offline mode: executions are simulated; nothing touches "
+                "Helix."
+            )
+
+    def _set_color(self, value: str) -> None:
+        target = self._parse_on_off(value.lower(), self.palette.enabled)
+        if target is None:
+            return
+        self.palette.enabled = target
+        self.ok(f"Colors {'on' if target else 'off'}.")
+
+    def _set_verify_ssl(self, value: str) -> None:
+        target = self._parse_on_off(
+            value.lower(), self.settings.helix_verify_ssl
+        )
+        if target is None:
+            return
+        if (
+            not target
+            and self.settings.is_production
+            and self.settings.helix_enabled
+        ):
+            self.err(
+                "Refused: verify-ssl cannot be turned off in production "
+                "while live mode is on."
+            )
+            return
+        self.settings.helix_verify_ssl = target
+        if target:
+            self.ok("TLS verification on for live Helix connections.")
+        else:
+            self.warn(
+                "TLS verification OFF: live Helix connections will not "
+                "check certificates."
+            )
+
+    def _set_matrix(self, value: str) -> None:
+        if not value:
+            self.err("Usage: set matrix <path to workbook>")
+            return
+        path = Path(value).expanduser()
+        if not path.is_file():
+            self.err(f"No such file: {path}")
+            return
+        self.settings.matrix_path = path
+        self._matrix_cached = None
+        if self.load_matrix() is not None:
+            self.ok(f"Matrix now {path}")
+
+    def _set_store(self, value: str) -> None:
+        if not value:
+            self.err("Usage: set store <directory for records>")
+            return
+        path = Path(value).expanduser()
+        self.settings.execution_store_dir = path
+        self.store = ExecutionStore(path)
+        self.ok(f"Execution records now land in {path}")
+
+    # -----------------------------------------------------------------
+    # MATRIX AS CSV: EXPORT AND IN-PLACE EDITING
+    # -----------------------------------------------------------------
+
+    def export_csv(self, argument: str) -> None:
+        """Convert the workbook's task sheet to CSV and switch to it."""
+
+        if not argument:
+            self.err("Usage: export <file.csv>")
+            return
+        source = self.settings.matrix_path
+        if not source:
+            self.err("MATRIX_PATH is not configured.")
+            return
+        if Path(source).suffix.lower() == ".csv":
+            self.err("The matrix is already a CSV; edit works on it now.")
+            return
+        target = Path(argument).expanduser()
+        if target.suffix.lower() != ".csv":
+            self.err("The target must end in .csv")
+            return
+        try:
+            count = export_task_sheet_csv(source, target)
+        except MatrixLoadError as exc:
+            self.err(f"Export failed: {exc}")
+            return
+        self.ok(f"Wrote {count} task rows to {target}")
+        self.warn(
+            "The CSV holds the task sheet only; Review and Tools "
+            "sheets stay in the workbook."
+        )
+        self.settings.matrix_path = target
+        self._matrix_cached = None
+        matrix = self.load_matrix()
+        if matrix is not None:
+            self.ok(
+                f"Matrix now {target} "
+                f"({len(matrix.definitions)} tasks). Type edit to change it."
+            )
+
+    def edit_command(self, argument: str) -> None:
+        path = self.settings.matrix_path
+        if not path or Path(path).suffix.lower() != ".csv":
+            self.err(
+                "Editing works on a CSV matrix. Run: export <file.csv> "
+                "first."
+            )
+            return
+        path = Path(path)
+        sub, _, rest = argument.partition(" ")
+        sub = sub.lower()
+        rest = rest.strip()
+        if sub in ("", "list", "ls"):
+            self._edit_list(path)
+        elif sub == "show":
+            self._edit_show(path, rest)
+        elif sub == "set":
+            self._edit_set(path, rest)
+        elif sub in ("enable", "disable"):
+            self._edit_toggle_row(path, rest, sub == "enable")
+        elif sub == "add":
+            self._edit_add(path)
+        elif sub in ("del", "delete", "rm"):
+            self._edit_delete(path, rest)
+        else:
+            self.err(
+                "Usage: edit [list | show <line> | set <line> <column> "
+                "<value> | enable <line> | disable <line> | add | "
+                "del <line>]"
+            )
+
+    def _read_matrix_csv(self, path: Path) -> Optional[List[List[str]]]:
+        try:
+            with open(path, newline="", encoding="utf-8-sig") as handle:
+                rows = [list(row) for row in csv.reader(handle)]
+        except OSError as exc:
+            self.err(f"Could not read {path}: {exc}")
+            return None
+        if not rows:
+            self.err(f"{path} is empty.")
+            return None
+        return rows
+
+    def _save_matrix_csv(self, path: Path, rows: List[List[str]]) -> None:
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows(rows)
+        os.replace(tmp, path)
+        self._matrix_cached = None
+        matrix = self.load_matrix()
+        if matrix is None:
+            return
+        self.ok(
+            f"Saved {path.name}: {len(matrix.definitions)} valid task "
+            "rows."
+        )
+        for issue in matrix.issues:
+            self.warn(f"Row rejected - {issue}")
+
+    def _edit_line(
+        self, rows: List[List[str]], line_text: str
+    ) -> Optional[int]:
+        try:
+            line = int(line_text)
+        except ValueError:
+            line = -1
+        if not 2 <= line <= len(rows):
+            self.err(
+                f"Give a line number from 2 to {len(rows)} "
+                "(line 1 is the header; edit list shows them)."
+            )
+            return None
+        return line
+
+    def _resolve_column(
+        self, header: List[str], name: str
+    ) -> Optional[int]:
+        normalized = [normalize_header(h) for h in header]
+        wanted = normalize_header(name)
+        if wanted in normalized:
+            return normalized.index(wanted)
+        for alias in TASK_COLUMNS.get(wanted, ()):
+            if alias in normalized:
+                return normalized.index(alias)
+        return None
+
+    @staticmethod
+    def _column_map(header: List[str]) -> dict:
+        return MatrixLoader._map_columns("CSV", list(header), TASK_COLUMNS, ())
+
+    def _edit_list(self, path: Path) -> None:
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        mapping = self._column_map(rows[0])
+
+        def cell(row: List[str], name: str) -> str:
+            index = mapping.get(name)
+            if index is None or index >= len(row):
+                return ""
+            return (row[index] or "").strip()
+
+        self.info(f"{path.name} (edit set <line> <column> <value>):")
+        for line, row in enumerate(rows[1:], start=2):
+            if not any(value.strip() for value in row):
+                continue
+            enabled = cell(row, "enabled").lower()
+            marker = "off" if enabled in ("no", "n", "false", "0",
+                                          "disabled", "inactive") else "on "
+            self.say(
+                f"  {line:>4}  [{marker}] "
+                f"{cell(row, 'resource_key'):<18} "
+                f"{cell(row, 'lifecycle'):<9} "
+                f"seq {cell(row, 'sequence') or '-':<3} "
+                f"{cell(row, 'task_name')[:46]}",
+                "dim",
+            )
+
+    def _edit_show(self, path: Path, rest: str) -> None:
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        line = self._edit_line(rows, rest)
+        if line is None:
+            return
+        header, row = rows[0], rows[line - 1]
+        self.info(f"Line {line}:")
+        for index, name in enumerate(header):
+            value = row[index] if index < len(row) else ""
+            self.say(f"      {name:<22} {value}", "dim")
+
+    def _edit_set(self, path: Path, rest: str) -> None:
+        parts = rest.split(None, 2)
+        if len(parts) < 2:
+            self.err("Usage: edit set <line> <column> <value>")
+            return
+        line_text, column = parts[0], parts[1]
+        value = parts[2] if len(parts) == 3 else ""
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        line = self._edit_line(rows, line_text)
+        if line is None:
+            return
+        index = self._resolve_column(rows[0], column)
+        if index is None:
+            self.err(
+                f"No column {column!r}. Columns: "
+                + ", ".join(str(h) for h in rows[0])
+            )
+            return
+        row = rows[line - 1]
+        while len(row) <= index:
+            row.append("")
+        row[index] = value
+        self._save_matrix_csv(path, rows)
+
+    def _edit_toggle_row(
+        self, path: Path, rest: str, enable: bool
+    ) -> None:
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        line = self._edit_line(rows, rest)
+        if line is None:
+            return
+        index = self._column_map(rows[0]).get("enabled")
+        if index is None:
+            rows[0].append("Enabled")
+            index = len(rows[0]) - 1
+        row = rows[line - 1]
+        while len(row) <= index:
+            row.append("")
+        row[index] = "yes" if enable else "no"
+        self._save_matrix_csv(path, rows)
+
+    def _edit_add(self, path: Path) -> None:
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        self.info("New row; blank leaves a cell empty. Ctrl+C cancels.")
+        new_row = [self.ask(str(name)).strip() for name in rows[0]]
+        if not any(new_row):
+            self.warn("All cells blank; nothing was added.")
+            return
+        rows.append(new_row)
+        self._save_matrix_csv(path, rows)
+
+    def _edit_delete(self, path: Path, rest: str) -> None:
+        rows = self._read_matrix_csv(path)
+        if rows is None:
+            return
+        line = self._edit_line(rows, rest)
+        if line is None:
+            return
+        preview = ", ".join(v for v in rows[line - 1] if v.strip())[:70]
+        self.warn(f"Line {line}: {preview}")
+        answer = self.ask("delete this row? (y/N)").strip().lower()
+        if answer not in ("y", "yes"):
+            self.info("Kept.")
+            return
+        del rows[line - 1]
+        self._save_matrix_csv(path, rows)
 
     def matrix_status(self) -> None:
         matrix = self.load_matrix()

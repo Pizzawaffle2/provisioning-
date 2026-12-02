@@ -321,6 +321,282 @@ def test_run_loop_eof_exits(tmp_path):
     assert "Session closed." in out.getvalue()
 
 
+# ---------------------------------------------------------------------
+# LIVE SWITCHES
+# ---------------------------------------------------------------------
+
+def test_set_lists_switches(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.dispatch("set", "")
+    text = out.getvalue()
+    assert "mode" in text
+    assert "verify-ssl" in text
+    assert "offline" in text
+
+
+def test_set_mode_flips_live_and_gates_apply_immediately(tmp_path):
+    console, out, _ = make_console(tmp_path, ONBOARD_ANSWERS)
+    console.dispatch("set", "mode live")
+    assert console.settings.helix_enabled is True
+    assert "LIVE :: PRODUCTION HELIX" in out.getvalue()
+    assert "no AUTHORIZED_OPERATORS" in out.getvalue()
+    console.dispatch("onboard", "")
+    assert "Live execution is disabled" in out.getvalue()
+    assert console.store.list_recent() == []
+    # A bare key toggles back.
+    console.dispatch("set", "mode")
+    assert console.settings.helix_enabled is False
+    assert "OFFLINE :: SIMULATION" in out.getvalue()
+
+
+def test_offline_and_live_shortcuts(tmp_path):
+    console, _, _ = make_console(tmp_path, [])
+    console.dispatch("live", "")
+    assert console.settings.helix_enabled is True
+    console.dispatch("offline", "")
+    assert console.settings.helix_enabled is False
+
+
+def test_set_mode_live_refused_in_production_without_ssl(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.settings.app_env = "production"
+    console.settings.helix_verify_ssl = False
+    console.dispatch("set", "mode live")
+    assert console.settings.helix_enabled is False
+    assert "Refused" in out.getvalue()
+
+
+def test_set_verify_ssl_toggles_with_production_guard(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.dispatch("set", "verify-ssl off")
+    assert console.settings.helix_verify_ssl is False
+    assert "TLS verification OFF" in out.getvalue()
+    console.dispatch("set", "verify-ssl")  # bare key toggles back on
+    assert console.settings.helix_verify_ssl is True
+    console.settings.app_env = "production"
+    console.settings.helix_enabled = True
+    console.dispatch("set", "verify-ssl off")
+    assert console.settings.helix_verify_ssl is True
+    assert "Refused" in out.getvalue()
+
+
+def test_set_color_toggles_palette(tmp_path):
+    console, _, _ = make_console(tmp_path, [])
+    assert console.palette.enabled is False
+    console.dispatch("set", "color on")
+    assert console.palette.enabled is True
+    console.dispatch("set", "color")
+    assert console.palette.enabled is False
+
+
+def test_set_matrix_switches_workbook_live(tmp_path):
+    from tests.conftest import task_row
+
+    console, out, _ = make_console(tmp_path, [])
+    other = write_workbook(
+        tmp_path / "other.xlsx",
+        [task_row("zeta_tool", "Onboard", "Zeta task")],
+    )
+    console.dispatch("set", f"matrix {other}")
+    assert console.settings.matrix_path == other
+    assert "Matrix now" in out.getvalue()
+    console.dispatch("matrix", "")
+    assert "other.xlsx" in out.getvalue()
+
+
+def test_set_matrix_rejects_missing_file(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    before = console.settings.matrix_path
+    console.dispatch("set", f"matrix {tmp_path / 'nope.xlsx'}")
+    assert console.settings.matrix_path == before
+    assert "No such file" in out.getvalue()
+
+
+def test_set_store_redirects_records(tmp_path):
+    console, _, _ = make_console(tmp_path, ONBOARD_ANSWERS + ["y"])
+    new_dir = tmp_path / "elsewhere"
+    console.dispatch("set", f"store {new_dir}")
+    console.dispatch("onboard", "")
+    assert len(console.store.list_recent()) == 1
+    assert console.store.directory == new_dir
+    assert list(new_dir.glob("*.json"))
+
+
+def test_set_unknown_switch_is_rejected(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.dispatch("set", "bogus on")
+    assert "Unknown switch: bogus" in out.getvalue()
+
+
+# ---------------------------------------------------------------------
+# IOS-STYLE ? HELP, COMPLETION AND COMMAND PREFIXES
+# ---------------------------------------------------------------------
+
+def test_question_mark_lists_commands(tmp_path):
+    console, out, _ = make_console(tmp_path, ["?", "exit"])
+    console.run()
+    text = out.getvalue()
+    assert "onboard" in text
+    assert "offboard" in text
+    assert "start an onboarding request" in text
+
+
+def test_question_mark_is_context_sensitive(tmp_path):
+    console, out, _ = make_console(
+        tmp_path, ["se?", "set ?", "set mode ?", "exit"]
+    )
+    console.run()
+    text = out.getvalue()
+    assert "adjust a switch live" in text          # se? -> set
+    assert "verify-ssl" in text                    # set ? -> switch keys
+    assert "live" in text and "offline" in text    # set mode ? -> values
+
+
+def test_unambiguous_prefix_runs_the_command(tmp_path):
+    console, out, _ = make_console(tmp_path, ["hist", "exi"])
+    assert console.run() == 0
+    text = out.getvalue()
+    assert "No executions recorded yet." in text   # hist -> history
+    assert "Session closed." in text               # exi -> exit
+
+
+def test_ambiguous_prefix_lists_matches(tmp_path):
+    console, out, _ = make_console(tmp_path, ["off", "exit"])
+    console.run()
+    text = out.getvalue()
+    assert "Ambiguous command: off" in text
+    assert "offboard" in text and "offline" in text
+
+
+def test_completion_candidates_for_edit(tmp_path):
+    console, _, _ = make_console(tmp_path, [])
+    names = [n for n, _ in console.completion_candidates("edit ")]
+    assert "list" in names and "set" in names and "del" in names
+
+
+# ---------------------------------------------------------------------
+# MATRIX AS CSV: EXPORT AND EDIT
+# ---------------------------------------------------------------------
+
+def make_csv_console(tmp_path, answers):
+    """A console whose matrix is already exported to CSV."""
+
+    console, out, scripted = make_console(tmp_path, answers)
+    target = tmp_path / "matrix.csv"
+    console.dispatch("export", str(target))
+    return console, out, target
+
+
+def test_export_converts_workbook_and_switches(tmp_path):
+    console, out, target = make_csv_console(tmp_path, [])
+    text = out.getvalue()
+    assert target.is_file()
+    assert "Wrote 5 task rows" in text
+    assert "Matrix now" in text and "5 tasks" in text
+    assert console.settings.matrix_path == target
+    header = target.read_text(encoding="utf-8").splitlines()[0]
+    assert "Resource Key" in header and "Enabled" in header
+
+
+def test_csv_matrix_loads_and_provisions(tmp_path):
+    console, _, _ = make_csv_console(tmp_path, ONBOARD_ANSWERS + ["y"])
+    console.dispatch("onboard", "")
+    records = console.store.list_recent()
+    assert len(records) == 1
+    assert len(records[0].succeeded) == 3
+
+
+def test_export_requires_csv_suffix_and_workbook_source(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.dispatch("export", str(tmp_path / "m.txt"))
+    assert "must end in .csv" in out.getvalue()
+    console.dispatch("export", str(tmp_path / "m.csv"))
+    console.dispatch("export", str(tmp_path / "again.csv"))
+    assert "already a CSV" in out.getvalue()
+
+
+def test_edit_requires_csv_matrix(tmp_path):
+    console, out, _ = make_console(tmp_path, [])
+    console.dispatch("edit", "list")
+    assert "export <file.csv> first" in out.getvalue()
+
+
+def test_edit_list_and_show(tmp_path):
+    console, out, _ = make_csv_console(tmp_path, [])
+    console.dispatch("edit", "list")
+    text = out.getvalue()
+    assert "alpha_tool" in text and "bravo_tool" in text
+    console.dispatch("edit", "show 2")
+    assert "Resource Key" in out.getvalue()
+
+
+def test_edit_set_changes_a_cell_and_reloads(tmp_path):
+    console, out, _ = make_csv_console(tmp_path, [])
+    console.dispatch("edit", "set 2 task Brand new task text")
+    assert "Saved" in out.getvalue()
+    matrix = console.load_matrix()
+    onboard = [d for d in matrix.definitions
+               if d.resource_key == "alpha_tool"
+               and d.lifecycle.value == "onboard"]
+    assert onboard[0].task_name == "Brand new task text"
+
+
+def test_edit_set_invalid_value_reports_rejected_row(tmp_path):
+    console, out, _ = make_csv_console(tmp_path, [])
+    console.dispatch("edit", "set 2 lifecycle sideways")
+    assert "Row rejected" in out.getvalue()
+
+
+def test_edit_disable_and_enable_row(tmp_path):
+    console, _, _ = make_csv_console(tmp_path, [])
+    console.dispatch("edit", "disable 2")
+    matrix = console.load_matrix()
+    alpha_on = [d for d in matrix.definitions
+                if d.resource_key == "alpha_tool"
+                and d.lifecycle.value == "onboard"]
+    assert alpha_on[0].enabled is False
+    console.dispatch("edit", "enable 2")
+    matrix = console.load_matrix()
+    alpha_on = [d for d in matrix.definitions
+                if d.resource_key == "alpha_tool"
+                and d.lifecycle.value == "onboard"]
+    assert alpha_on[0].enabled is True
+
+
+def test_edit_add_appends_a_row(tmp_path):
+    answers = [
+        "delta_tool", "Delta Tool", "Onboard", "Delta task", "", "9",
+        "Queue", "", "", "Dept of Technology Management and Budget",
+        "CIP", "MCS Security Operations", "", "", "", "",
+    ]
+    console, out, _ = make_csv_console(tmp_path, answers)
+    console.dispatch("edit", "add")
+    assert "Saved" in out.getvalue()
+    matrix = console.load_matrix()
+    assert any(d.resource_key == "delta_tool" for d in matrix.definitions)
+
+
+def test_edit_delete_confirms_first(tmp_path):
+    console, _, target = make_csv_console(tmp_path, ["n", "y"])
+    lines_before = len(target.read_text(encoding="utf-8").splitlines())
+    console.dispatch("edit", "del 2")        # answered n: kept
+    assert len(
+        target.read_text(encoding="utf-8").splitlines()
+    ) == lines_before
+    console.dispatch("edit", "del 2")        # answered y: removed
+    assert len(
+        target.read_text(encoding="utf-8").splitlines()
+    ) == lines_before - 1
+
+
+def test_edit_rejects_bad_line_numbers(tmp_path):
+    console, out, _ = make_csv_console(tmp_path, [])
+    console.dispatch("edit", "show 1")       # the header line
+    console.dispatch("edit", "show 99")
+    console.dispatch("edit", "set abc task x")
+    assert out.getvalue().count("line number") >= 2
+
+
 def test_palette_disabled_emits_plain_text():
     palette = Palette(False)
     assert palette.paint("hello", "bold", "red") == "hello"

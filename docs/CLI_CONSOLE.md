@@ -24,7 +24,32 @@ real terminal and disabled when output is piped or `NO_COLOR` is set.
 | `show <id>` | The full plain-text report for one execution. |
 | `matrix` | Matrix status: rows, enabled rows, resources per lifecycle, rejected rows, open Review items. Reloaded automatically when the file changes. |
 | `status` | Mode, operator, matrix path, records path, and (live) whether this operator is authorized. |
+| `set` | Lists the live-adjustable switches. `set <key> [value]` changes one mid-session: `mode` (offline/live), `color`, `verify-ssl`, `matrix <path>`, `store <path>`. A bare on/off key toggles; `live` and `offline` work as direct commands. Switching to live never skips a gate: the operator check, `CREATE-PROD` phrase and password prompt still apply, and live-with-verify-ssl-off is refused in production, mirroring `Settings.from_env`. |
+| `export <file.csv>` | Writes the workbook's task sheet to a CSV, cells verbatim (TBD markers, disabled rows and all), and switches the session to it. Review and Tools sheets stay in the workbook; the loader notes their absence as a warning. |
+| `edit` | Edits the CSV matrix in place: `edit list` (numbered rows), `edit show <line>`, `edit set <line> <column> <value>`, `edit enable/disable <line>`, `edit add` (prompts per column), `edit del <line>` (asks first). Line numbers include the header (line 1), matching the loader's row numbers in rejection messages. Every save rewrites the file atomically and reloads it immediately, reporting the valid-row count and any rejected rows. |
 | `help` / `exit` | Ctrl+C cancels the current prompt flow; Ctrl+D leaves the console. |
+
+## IOS-style input
+
+- End any line with `?` to see what fits next: `?` lists every command
+  with a hint, `se?` completes partial commands, `set ?` lists switch
+  keys, `set mode ?` lists values, `edit ?` lists subcommands.
+- Any unambiguous command prefix runs the command (`hist`, `onb`);
+  an ambiguous one lists the matches (`off` -> offboard, offline).
+- Tab completes commands, switch keys and values wherever a
+  `readline` module exists (built in on Linux/macOS; on Windows
+  `pip install pyreadline3`, which requirements.txt now includes).
+  Without it, `?` and prefixes still work everywhere.
+
+## The matrix as a CSV
+
+`export team_matrix.csv` converts the loaded workbook's task sheet to
+a single CSV with the same columns, and the loader reads `.csv`
+matrices directly (`MATRIX_PATH=...csv` works for every entry point).
+The CSV carries the task rows only, so plans built from it have no
+Review-sheet blockers attached; keep using the workbook when Review
+discipline matters. The workbook remains untouched by `edit`; switch
+back any time with `set matrix <workbook.xlsx>`.
 
 ## What stays exactly the same as the web app
 
