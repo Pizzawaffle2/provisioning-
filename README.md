@@ -90,6 +90,7 @@ app/
     helix.py                 proven procedural Helix REST transport (unchanged)
     client.py                HelixClient interface, RealHelixClient, FakeHelixClient
   cli/plan.py                dry-run CLI
+  cli/console.py             interactive terminal console (misoc.py)
   logging_utils.py           event logging with secret redaction
 config/
   settings.py                environment settings and production safety checks
@@ -141,6 +142,18 @@ data, generate a clearly labelled synthetic workbook and point
 
 ```
 python -m scripts.make_sample_matrix var/sample_matrix.xlsx
+```
+
+### Interactive terminal console
+
+This fork's primary interface is the interactive console: the full
+flow — inline prompts, plan preview, confirmation, execution, history
+— in the terminal, with the same gates as the web app. It is the
+interim interface until the Demisto/XSOAR integration exists for
+automated runs. See [`docs/CLI_CONSOLE.md`](docs/CLI_CONSOLE.md).
+
+```
+python misoc.py
 ```
 
 ### Dry run from the command line

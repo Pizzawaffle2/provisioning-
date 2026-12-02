@@ -327,6 +327,8 @@ class MatrixLoader:
         self.task_sheet = task_sheet
 
     def load(self) -> MatrixData:
+        if self.path.suffix.lower() == ".csv":
+            return self._load_csv()
         try:
             from openpyxl import load_workbook
         except ImportError as exc:  # pragma: no cover
@@ -354,6 +356,35 @@ class MatrixLoader:
             workbook.close()
 
     # -----------------------------------------------------------------
+
+    def _load_csv(self) -> MatrixData:
+        """
+        A CSV holds the task sheet only (one table, same columns).
+        Review and Tools data stay in the workbook form.
+        """
+
+        import csv
+
+        if not self.path.exists():
+            raise MatrixNotFoundError(
+                f"Matrix workbook not found: {self.path}"
+            )
+        try:
+            with open(
+                self.path, newline="", encoding="utf-8-sig"
+            ) as handle:
+                rows = [tuple(row) for row in csv.reader(handle)]
+        except OSError as exc:
+            raise MatrixLoadError(
+                f"Could not open matrix CSV {self.path}: {exc}"
+            ) from exc
+
+        data = MatrixData(source=str(self.path))
+        self._load_tasks(_CsvSheet(self.task_sheet or "CSV", rows), data)
+        data.warnings.append(
+            "CSV matrix: no Review sheet; no review items were loaded."
+        )
+        return data
 
     def _load_workbook(self, workbook) -> MatrixData:
         data = MatrixData(source=str(self.path))
@@ -751,6 +782,73 @@ class MatrixLoader:
                 owner_name=raw.get("owner_name"),
                 notes=raw.get("notes"),
             )
+
+
+class _CsvSheet:
+    """Just enough of a worksheet for _read_rows: title + iter_rows."""
+
+    def __init__(self, title: str, rows: List[tuple]) -> None:
+        self.title = title
+        self._rows = rows
+
+    def iter_rows(self, values_only: bool = True):
+        return iter(self._rows)
+
+
+def export_task_sheet_csv(
+    source: Union[str, Path],
+    target: Union[str, Path],
+    task_sheet: Optional[str] = None,
+) -> int:
+    """
+    Write the workbook's task sheet to a CSV, cells verbatim (TBD
+    markers, disabled rows and all), and return the data row count.
+    """
+
+    import csv
+
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:  # pragma: no cover
+        raise MatrixLoadError(
+            "openpyxl is required to read the matrix workbook."
+        ) from exc
+
+    source = Path(source)
+    if not source.exists():
+        raise MatrixNotFoundError(f"Matrix workbook not found: {source}")
+    try:
+        workbook = load_workbook(source, read_only=True, data_only=True)
+    except Exception as exc:
+        raise MatrixLoadError(
+            f"Could not open matrix workbook {source}: {exc}"
+        ) from exc
+
+    try:
+        sheet = MatrixLoader._find_sheet(
+            workbook, (task_sheet,) if task_sheet else TASK_SHEET_NAMES
+        )
+        if sheet is None:
+            wanted = task_sheet or " / ".join(TASK_SHEET_NAMES)
+            raise MatrixSchemaError(
+                f"Matrix workbook has no task sheet named {wanted}."
+            )
+        _, header, rows = MatrixLoader._read_rows(sheet, TASK_COLUMNS)
+        if not header:
+            raise MatrixSchemaError(f"Sheet '{sheet.title}' is empty.")
+        count = 0
+        with open(target, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([_cell_text(c) or "" for c in header])
+            for _row_number, cells in rows:
+                values = [_cell_text(c) or "" for c in cells]
+                if not any(values):
+                    continue
+                writer.writerow(values)
+                count += 1
+    finally:
+        workbook.close()
+    return count
 
 
 def load_matrix(
