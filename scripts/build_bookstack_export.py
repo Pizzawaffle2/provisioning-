@@ -61,7 +61,10 @@ STRUCTURE: List[Tuple[str, str, List[Tuple[str, Optional[str]]]]] = [
     (
         "Operating the application",
         "For the people who create onboarding and offboarding requests.",
-        [("docs/OPERATOR_GUIDE.md", None)],
+        [
+            ("docs/OPERATOR_GUIDE.md", None),
+            ("docs/CLI_CONSOLE.md", None),
+        ],
     ),
     (
         "Administration",
